@@ -21,6 +21,7 @@ from app.detection.definitions import MatchRule, ThresholdRule, get_field, selec
 from app.detection.finding import Finding
 from app.detection.loader import load_enabled_rules
 from app.detection.scoring import score_finding
+from app.detection.tuning import suppressed_pairs
 from app.models.alert import Alert
 from app.models.enums import AlertStatus
 from app.models.event import Event
@@ -138,12 +139,17 @@ def _persist_findings(db: Session, findings: list[Finding]) -> list[Alert]:
         row.key: row.id for row in db.execute(select(DetectionRule.key, DetectionRule.id)).all()
     }
     enrichment = alert_crud.enrichment_map(db, [f.source_ip for f in findings])
+    # (rule, source IP) pairs an analyst marked false-positive — suppress them.
+    suppressed = suppressed_pairs(db)
 
     alerts: list[Alert] = []
     for finding in findings:
         rule_id = rule_ids.get(finding.rule_key)
         if _is_duplicate(db, finding, rule_id):
             continue
+        if rule_id is not None and finding.source_ip is not None:
+            if (rule_id, finding.source_ip) in suppressed:
+                continue
         enr = enrichment.get(finding.source_ip) if finding.source_ip else None
         severity, score = score_finding(finding, enr.abuse_score if enr else None)
         alert = Alert(
