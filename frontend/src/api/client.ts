@@ -9,6 +9,7 @@ import type {
   AnalyzeResult,
   ClearResult,
   MitreCoverage,
+  RuleTuning,
   Token,
   User,
 } from './types'
@@ -101,4 +102,6 @@ export const api = {
 
   mitreCoverage: (): Promise<MitreCoverage[]> =>
     request<MitreCoverage[]>('/api/detection/mitre-coverage'),
+
+  tuning: (): Promise<RuleTuning[]> => request<RuleTuning[]>('/api/detection/tuning'),
 }

@@ -58,6 +58,16 @@ export interface MitreCoverage {
   alert_count: number
 }
 
+export interface RuleTuning {
+  rule_key: string
+  name: string
+  alerts: number
+  false_positives: number
+  false_positive_rate: number
+  suppressed_ips: number
+  suggestion: string
+}
+
 export interface AlertFilters {
   status?: AlertStatus
   severity?: Severity
