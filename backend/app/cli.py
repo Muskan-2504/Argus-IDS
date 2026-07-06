@@ -55,6 +55,31 @@ def _cmd_sync_rules(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_simulate(args: argparse.Namespace) -> int:
+    """Replay synthetic attack traffic through the real detection pipeline."""
+    import random
+    from datetime import UTC, datetime
+
+    from app.simulator.runner import build_scenarios, run_simulation
+
+    db = SessionLocal()
+    try:
+        scenarios = build_scenarios(base=datetime.now(UTC), rng=random.Random())
+        if args.replay:
+            print(f"Replaying {len(scenarios)} scenarios at {args.speed}x…")
+        result = run_simulation(db, scenarios, replay=args.replay, speed=args.speed)
+    finally:
+        db.close()
+
+    print("\nArgus attack simulation")
+    print(f"{'scenario':<14}{'events':>8}{'alerts':>8}   status")
+    for r in result.scenarios:
+        status = "ok" if r.ok else ("FALSE POSITIVE" if r.expected_alerts == 0 else "MISSED")
+        print(f"{r.name:<14}{r.events:>8}{r.alerts:>8}   {status}")
+    print(f"\ntotal: {result.total_events} events, {result.total_alerts} alerts raised")
+    return 0 if result.all_ok else 1
+
+
 def _cmd_init_db(_args: argparse.Namespace) -> int:
     """Create all tables directly (for SQLite / zero-setup local dev).
 
@@ -82,6 +107,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     sync = sub.add_parser("sync-rules", help="Load YAML detection rules into the database.")
     sync.set_defaults(func=_cmd_sync_rules)
+
+    sim = sub.add_parser("simulate", help="Replay synthetic attack traffic through detection.")
+    sim.add_argument("--replay", action="store_true", help="Pause between scenarios (live demo).")
+    sim.add_argument("--speed", type=float, default=1.0, help="Replay speed multiplier.")
+    sim.set_defaults(func=_cmd_simulate)
 
     init = sub.add_parser("init-db", help="Create tables directly (SQLite/dev; prod uses alembic).")
     init.set_defaults(func=_cmd_init_db)
