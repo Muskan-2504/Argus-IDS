@@ -7,6 +7,7 @@ import type {
   AlertFilters as Filters,
   AlertStatus,
   MitreCoverage as Coverage,
+  RuleTuning,
 } from '../api/types'
 import { useAlertStream } from '../api/useAlertStream'
 import { useAuth } from '../auth/useAuth'
@@ -17,7 +18,7 @@ import { MitreCoverage } from '../components/MitreCoverage'
 import { SeverityChart } from '../components/SeverityChart'
 import { StatCards } from '../components/StatCards'
 import { TimelineChart } from '../components/TimelineChart'
-import { WorldMap } from '../components/WorldMap'
+import { TuningPanel } from '../components/TuningPanel'
 import { SAMPLE_LOGS } from '../lib/sampleLogs'
 
 // Fallback poll if the WebSocket drops.
@@ -37,6 +38,7 @@ export function Dashboard() {
   const [alerts, setAlerts] = useState<Alert[]>([])
   const [liveFeed, setLiveFeed] = useState<Alert[]>([])
   const [coverage, setCoverage] = useState<Coverage[]>([])
+  const [tuning, setTuning] = useState<RuleTuning[]>([])
   const [filters, setFilters] = useState<Filters>({})
   const [error, setError] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
@@ -48,12 +50,14 @@ export function Dashboard() {
 
   const load = useCallback(async () => {
     try {
-      const [list, cov] = await Promise.all([
+      const [list, cov, tune] = await Promise.all([
         api.listAlerts({ ...filters, limit: 200 }),
         canTriage ? api.mitreCoverage() : Promise.resolve<Coverage[]>([]),
+        canTriage ? api.tuning() : Promise.resolve<RuleTuning[]>([]),
       ])
       setAlerts(list)
       setCoverage(cov)
+      setTuning(tune)
       setError(null)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load alerts.')
@@ -170,7 +174,7 @@ export function Dashboard() {
           <h2 className="mt-4 text-lg font-semibold text-slate-200">No threats yet</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
             Analyze some logs and any attacks Argus finds will appear here — severity breakdown,
-            attack origins, timeline, and triage.
+            timeline, live feed, and triage.
           </p>
           {canTriage && (
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -205,21 +209,26 @@ export function Dashboard() {
             </section>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-3">
-            <section className={`${PANEL} lg:col-span-2`}>
-              <h2 className="mb-3 text-sm font-semibold text-slate-300">Attack origins</h2>
-              <WorldMap alerts={alerts} />
-            </section>
-            <section className={PANEL}>
-              <h2 className="mb-3 text-sm font-semibold text-slate-300">Live feed</h2>
-              <LiveFeed alerts={liveFeed} />
-            </section>
-          </div>
+          <section className={PANEL}>
+            <h2 className="mb-3 text-sm font-semibold text-slate-300">Live feed</h2>
+            <LiveFeed alerts={liveFeed} />
+          </section>
 
           {canTriage && coverage.length > 0 && (
             <section className={PANEL}>
               <h2 className="mb-3 text-sm font-semibold text-slate-300">MITRE ATT&CK coverage</h2>
               <MitreCoverage coverage={coverage} />
+            </section>
+          )}
+
+          {canTriage && tuning.length > 0 && (
+            <section className={PANEL}>
+              <h2 className="text-sm font-semibold text-slate-300">Detection tuning</h2>
+              <p className="mb-3 mt-1 text-xs text-slate-500">
+                Mark an alert as <span className="text-slate-300">False positive</span> to suppress
+                future alerts for that rule + source IP. Noisiest rules first.
+              </p>
+              <TuningPanel rules={tuning} />
             </section>
           )}
 
