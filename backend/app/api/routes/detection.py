@@ -11,11 +11,12 @@ from app.crud import alert as alert_crud
 from app.db.session import get_db
 from app.detection.engine import run_anomaly_scan
 from app.detection.mitre import lookup as lookup_technique
+from app.detection.tuning import tuning_report
 from app.models.alert import Alert
 from app.models.enums import Role
 from app.models.rule import DetectionRule
 from app.schemas.alert import AlertRead
-from app.schemas.detection import MitreCoverage
+from app.schemas.detection import MitreCoverage, RuleTuning
 
 router = APIRouter(
     prefix="/detection",
@@ -75,3 +76,11 @@ def mitre_coverage(db: DbSession) -> list[MitreCoverage]:
         )
     coverage.sort(key=lambda c: (c.tactic or "~", c.technique))
     return coverage
+
+
+@router.get("/tuning", response_model=list[RuleTuning])
+def detection_tuning(db: DbSession) -> list[RuleTuning]:
+    """False-positive tuning report: per-rule alert volume, false-positive rate,
+    and how many source IPs are suppressed from analyst feedback (noisiest first).
+    """
+    return tuning_report(db)
