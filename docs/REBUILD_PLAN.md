@@ -34,6 +34,6 @@ A ground-up rebuild of a college IDS prototype into a portfolio-grade, real-time
 | **M3** ✅ | Dashboard: React UI, alert list, charts, triage workflow. |
 | **M4** ✅ | Real-time + enrichment: WebSocket feed, GeoIP/AbuseIPDB, D3 attack map. |
 | **M5** ✅ | Intelligence: statistical + ML anomaly detection, risk scoring, MITRE ATT&CK catalog (technique names/tactics on alerts) + coverage endpoint. |
-| **M6** | Demo polish: attack-replay harness, false-positive tuning loop, demo GIF. |
+| **M6** ✅ | Demo polish: attack-replay simulator (`python -m app.cli simulate`), false-positive tuning loop (analyst feedback suppresses noisy rule+IP pairs; `/api/detection/tuning` report + dashboard panel), demo guide ([`docs/DEMO.md`](DEMO.md)). |
 
 Each milestone is an independently demoable, committable unit.

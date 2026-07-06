@@ -4,7 +4,9 @@
 
 Argus is a real-time intrusion-detection platform: it ingests real log data, runs it through a layered detection engine (signature rules + statistical anomaly detection + machine learning), maps findings to the **MITRE ATT&CK** framework, enriches source IPs with geolocation and threat-intel, and streams scored alerts to a live analyst dashboard.
 
-[![CI](https://github.com/USERNAME/argus-ids/actions/workflows/ci.yml/badge.svg)](https://github.com/USERNAME/argus-ids/actions/workflows/ci.yml)
+[![CI](https://github.com/Muskan-2504/Argus-IDS/actions/workflows/ci.yml/badge.svg)](https://github.com/Muskan-2504/Argus-IDS/actions/workflows/ci.yml)
+
+**▶ [Demo guide + test logs → `docs/DEMO.md`](docs/DEMO.md)** — launch it, replay a full attack playbook with `python -m app.cli simulate`, and paste logs to watch detections fire.
 
 ---
 
