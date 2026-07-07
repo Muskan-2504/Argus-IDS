@@ -8,6 +8,15 @@ Argus is a real-time intrusion-detection platform: it ingests real log data, run
 
 **▶ [Demo guide + test logs → `docs/DEMO.md`](docs/DEMO.md)** — launch it, replay a full attack playbook with `python -m app.cli simulate`, and paste logs to watch detections fire.
 
+## Highlights
+
+- **Layered detection** — Sigma-style signature rules **+** statistical (leave-one-out z-score) **+** ML (Isolation Forest) anomaly detection, every finding mapped to **MITRE ATT&CK** and risk-scored 0–100.
+- **Reads any log format** — Linux `auth.log`, nginx/Apache, Suricata EVE JSON, or something it has never seen: a generic extractor pulls IPs, ports, paths and auth outcomes out of JSON, `key=value`, or free text.
+- **Real-time** — alerts stream to a React/TypeScript dashboard over a WebSocket the instant detection fires.
+- **Closes the analyst loop** — flag an alert a false positive and the engine suppresses that rule + source IP; a tuning report surfaces the noisiest rules.
+- **Attack simulator** — `python -m app.cli simulate` replays brute-force, SQLi, port-scan, and DoS traffic through the real pipeline (and doubles as an end-to-end detection check).
+- **Secure by default** — Argon2id hashing, JWT + RBAC, fully parameterized queries. **104 automated tests**, green CI on every push.
+
 ---
 
 ## Origin — this is a ground-up rebuild
@@ -76,16 +85,20 @@ Local backend dev (without Docker):
 ```bash
 cd backend
 python -m venv .venv && .venv\Scripts\activate   # Windows
-pip install -e ".[dev]"
+pip install -e ".[dev,ml]"                            # ml = scikit-learn for anomaly detection
 
-alembic upgrade head                                  # create the schema
-python -m app.cli sync-rules                           # load detection rules
+alembic upgrade head                                  # Postgres schema (or: python -m app.cli init-db for SQLite)
+python -m app.cli sync-rules                           # load the 4 rules + 2 anomaly detectors
 python -m app.cli create-admin \                      # seed the first admin
     --username admin --email admin@argus.local --password 'change-me-123'
 
 uvicorn app.main:app --reload
-pytest -q
+python -m app.cli simulate                             # (optional) replay a full attack playbook
+pytest -q                                              # 104 tests
 ```
+
+> Zero-setup local dev defaults to a bundled **SQLite** database — set
+> `DATABASE_URL=sqlite:///./argus.db` in `backend/.env`. Production uses PostgreSQL.
 
 Frontend dashboard (in a second terminal):
 
@@ -95,7 +108,7 @@ npm install
 npm run dev        # http://localhost:5173 — sign in with the admin you created
 ```
 
-## API (M1)
+## API
 
 Interactive docs live at `/docs`. Authentication is OAuth2 password flow →
 JWT bearer token; access is gated by the role hierarchy **viewer < analyst < admin**.
@@ -113,6 +126,11 @@ JWT bearer token; access is gated by the role hierarchy **viewer < analyst < adm
 | `GET`  | `/api/alerts/{id}` | any | Inspect a single alert |
 | `PATCH`| `/api/alerts/{id}/status` | analyst | Triage: acknowledge / resolve / false-positive |
 | `WS`   | `/api/ws/alerts?token=…` | any | Live alert stream (WebSocket) |
+| `POST` | `/api/ingest/analyze` | analyst | Analyze pasted logs (auto-detect format) → threats found |
+| `POST` | `/api/detection/anomaly-scan` | analyst | Run statistical + ML anomaly detectors over the recent window |
+| `GET`  | `/api/detection/mitre-coverage` | analyst | ATT&CK techniques the rules cover, with alert counts |
+| `GET`  | `/api/detection/tuning` | analyst | Per-rule false-positive rate + suppressed IPs |
+| `POST` | `/api/maintenance/clear` | admin | Wipe events / alerts / enrichment (reset demo data) |
 
 Ingestion parses real log formats — Linux `auth.log`, nginx/Apache combined
 access logs, and Suricata EVE JSON — into normalized, indexed events.
@@ -150,7 +168,42 @@ resolved / false-positive* — via the triage endpoint.
   MaxMind GeoLite2 file for geo, and `ABUSEIPDB_API_KEY` for reputation —
   fields simply stay null when unconfigured.
 - **Attack map** — a D3 (Natural Earth) world map plots alert origins by their
-  geolocated coordinates, sized by volume and colored by severity.
+  geolocated coordinates, sized by volume and colored by severity. *(Component
+  retained in the codebase; currently toggled off on the dashboard in favor of
+  the MITRE-coverage and tuning panels.)*
+
+## Intelligence — anomaly detection & MITRE (M5)
+
+Signatures only catch attacks you've written a rule for. Argus adds two
+unsupervised detectors that flag IPs whose behavior deviates from the population:
+
+- **Statistical** — a leave-one-out z-score on each IP's event volume (the
+  baseline excludes the IP itself, so a lone outlier can't hide in its own average).
+- **Machine learning** — an Isolation Forest over a per-IP feature vector
+  (event count, distinct ports/paths/user-agents, error and failure rates, …);
+  scikit-learn is imported lazily so the system still runs without the ML extra.
+
+Run them on demand over the recent window via `POST /api/detection/anomaly-scan`.
+Every alert — signature or anomaly — is mapped through a **MITRE ATT&CK catalog**
+(`T1110` → "Brute Force / Credential Access") and risk-scored 0–100, blending
+rule severity, detector confidence, and IP reputation.
+
+Not sure of your log format? The **Analyze Logs** page takes a paste of *any*
+log and a format-agnostic parser extracts the fields detection needs — so an
+unknown firewall or app log still gets scanned.
+
+## Simulate & tune (M6)
+
+- **Attack simulator** — `python -m app.cli simulate` generates brute-force,
+  SQL-injection, port-scan, HTTP-flood, and benign-baseline traffic and replays
+  it through the real ingest pipeline, printing a per-scenario detection report.
+  It doubles as an end-to-end check: every attack must fire, benign must stay silent.
+- **False-positive tuning loop** — mark an alert **false positive** and the
+  engine suppresses future alerts for that `(rule, source IP)` pair;
+  `GET /api/detection/tuning` reports each rule's alert volume, false-positive
+  rate, and suppressed-IP count so noisy rules are easy to spot and retune.
+
+
 
 ## Repository layout
 
@@ -184,8 +237,19 @@ argus-ids/
 - [x] **M2 — Rule engine:** Sigma-style YAML rules (DoS / brute-force / port-scan / SQLi), MITRE mapping, persisted alerts + triage
 - [x] **M3 — Dashboard:** React + TS UI — login, stat cards, severity/timeline charts, filterable alert table, inline triage
 - [x] **M4 — Real-time + enrichment:** WebSocket live feed, GeoIP / AbuseIPDB enrichment, D3 world attack map
-- [ ] **M5 — Intelligence:** statistical + ML anomaly detection, MITRE ATT&CK mapping, severity scoring
-- [ ] **M6 — Demo polish:** attack-replay harness, false-positive tuning loop, demo GIF
+- [x] **M5 — Intelligence:** statistical + ML anomaly detection, MITRE ATT&CK catalog + coverage, risk scoring, any-format log analysis
+- [x] **M6 — Demo & tuning:** attack-replay simulator, false-positive tuning loop, demo guide
+
+**All six milestones complete** — [113 commits](https://github.com/Muskan-2504/Argus-IDS/commits/main) telling the build story, milestone by milestone.
+
+## Screenshots
+
+See **[`docs/DEMO.md`](docs/DEMO.md)** for a guided walkthrough (run steps, the
+`simulate` command, paste-able test logs, and the tuning loop).
+
+<!-- Drop PNGs into docs/screenshots/ and embed them here, e.g.:
+![Dashboard](docs/screenshots/dashboard.png)
+![Analyze Logs](docs/screenshots/analyze.png) -->
 
 ## License
 
