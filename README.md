@@ -89,6 +89,10 @@ docker compose exec backend python -m app.cli simulate
 
 CI runs the same thing end to end in [`scripts/compose-smoke.sh`](scripts/compose-smoke.sh).
 
+**Public demo on Render's free tier:** [`render.yaml`](render.yaml) describes
+the API, dashboard and Redis; Postgres comes from Neon. Step-by-step:
+[`DEPLOY.md`](DEPLOY.md).
+
 **Hosting the dashboard and API separately?** The dashboard calls the API on
 its own origin by default. To point it elsewhere, build it with
 `VITE_API_URL=https://api.example.com` (the WebSocket URL is derived from it,
@@ -299,6 +303,7 @@ argus-ids/
 │   └── tests/          pytest suite (SQLite-backed)
 ├── frontend/           React + TS dashboard            (built at M3)
 ├── simulator/          attack-replay harness           (built at M6)
+├── render.yaml         Render Blueprint (free-tier demo; see DEPLOY.md)
 ├── data/samples/       sample logs (auth / nginx / suricata)
 ├── docs/legacy/        the original college project, preserved
 └── .github/workflows/  CI (lint, type-check, migrate + drift check, test, Docker smoke)

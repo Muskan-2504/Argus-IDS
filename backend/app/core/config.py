@@ -66,6 +66,17 @@ class Settings(BaseSettings):
     create_admin_email: str | None = None
     create_admin_password: str | None = None
 
+    @field_validator("database_url")
+    @classmethod
+    def _psycopg_driver(cls, value: str) -> str:
+        # Hosted Postgres (Neon, Render, Heroku) hands out postgres:// or
+        # postgresql:// URLs, which SQLAlchemy maps to psycopg2; we ship
+        # psycopg 3, so name the driver explicitly.
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                return "postgresql+psycopg://" + value[len(prefix) :]
+        return value
+
     @field_validator("trusted_proxies", mode="before")
     @classmethod
     def _parse_proxies(cls, value: object) -> object:

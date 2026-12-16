@@ -14,7 +14,9 @@ from app.core.config import settings
 from app.db.base import Base
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# set_main_option goes through ConfigParser interpolation, so a URL-encoded
+# password (anything with "%") must have its "%" doubled.
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
