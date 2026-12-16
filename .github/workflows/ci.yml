@@ -91,17 +91,15 @@ jobs:
   agent:
     # The ingest agent is copied onto log hosts, so it must run on an old
     # stock Python with nothing installed: test it on the oldest we support.
+    # setup-python has no 3.9 build for current runners; the image does.
     runs-on: ubuntu-latest
+    container: python:3.9-slim
     defaults:
       run:
         working-directory: agent
 
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.9"
 
       - name: Lint and format check (ruff, py39 target)
         run: |
