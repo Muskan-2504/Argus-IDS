@@ -8,6 +8,9 @@
   open dashboards over the WebSocket like any other detection.
 * **Nightly reset** — at ``DEMO_RESET_HOUR_UTC`` every event, alert and
   enrichment is wiped and the simulator re-seeds a fresh set.
+* **Catch-up on wake** — free hosts put idle services to sleep, so the 3 a.m.
+  run can be missed. On startup, if the last reset (recorded in Postgres) is
+  missing or 24 hours old or more, the reset runs right away.
 
 The scheduler runs inside the API process (so its alerts reach this process's
 WebSocket clients). Each run first claims its time slot in Redis, so when more
@@ -26,6 +29,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import redis
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -33,11 +37,14 @@ from app.crud import user as user_crud
 from app.crud.maintenance import clear_ingested_data
 from app.db.session import SessionLocal
 from app.models.enums import Role
+from app.models.system_state import SystemState
 from app.models.user import User
 
 logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 30
+CATCH_UP_AFTER = timedelta(hours=24)
+LAST_RESET_KEY = "demo.last_reset"
 
 # (key, ttl_seconds) -> True if this process should do the run.
 Claim = Callable[[str, int], bool]
@@ -87,8 +94,12 @@ class DemoScheduler:
     claim: Claim
     interval: timedelta
     reset_hour: int
+    # When the data was last reset (None: never/unknown); persisted by `reset`.
+    last_reset: Callable[[], datetime | None] = lambda: None
+    catch_up_after: timedelta = CATCH_UP_AFTER
     next_simulation: datetime | None = None
     next_reset: datetime | None = None
+    _started: bool = False
 
     def _slot(self, now: datetime) -> int:
         return int(now.timestamp() // self.interval.total_seconds())
@@ -106,17 +117,26 @@ class DemoScheduler:
         ttl = int(self.interval.total_seconds())
         slot = self._slot(now)
 
+        if not self._started:
+            self._started = True
+            last = self.last_reset()
+            if last is not None and last.tzinfo is None:
+                last = last.replace(tzinfo=UTC)
+            # Slept through the nightly reset (or never reset): catch up now.
+            # The claim is keyed on the stale value itself, so replicas waking
+            # together share one run, and the next catch-up (after a newer
+            # reset was recorded) gets a fresh key.
+            stale_key = last.isoformat() if last is not None else "never"
+            if (last is None or now - last >= self.catch_up_after) and self.claim(
+                f"reset:catch-up:{stale_key}", 3600
+            ):
+                return self._reset_and_reseed(slot, ttl)
+
         if now >= self.next_reset:
             day = self.next_reset.date().isoformat()
             self.next_reset = next_daily(now, self.reset_hour)
             if self.claim(f"reset:{day}", 86_400):
-                self.reset()
-                # Re-seed immediately so the demo is never empty after a reset,
-                # and take this slot so no other replica simulates again in it.
-                self.claim(f"simulate:{slot}", ttl)
-                self.simulate()
-                self.next_simulation = self._slot_start(slot + 1)
-                return ["reset", "simulate"]
+                return self._reset_and_reseed(slot, ttl)
 
         if now >= self.next_simulation:
             # Align runs to fixed slots (e.g. :00, :15, :30, :45) so replicas
@@ -126,6 +146,29 @@ class DemoScheduler:
                 self.simulate()
                 return ["simulate"]
         return []
+
+    def _reset_and_reseed(self, slot: int, ttl: int) -> list[str]:
+        self.reset()
+        # Re-seed immediately so the demo is never empty after a reset, and
+        # take this slot so no other replica simulates again in it.
+        self.claim(f"simulate:{slot}", ttl)
+        self.simulate()
+        self.next_simulation = self._slot_start(slot + 1)
+        return ["reset", "simulate"]
+
+
+def get_last_reset(db: Session) -> datetime | None:
+    row = db.scalar(select(SystemState).where(SystemState.key == LAST_RESET_KEY))
+    return datetime.fromisoformat(row.value) if row is not None else None
+
+
+def record_reset(db: Session, when: datetime) -> None:
+    row = db.get(SystemState, LAST_RESET_KEY)
+    if row is None:
+        db.add(SystemState(key=LAST_RESET_KEY, value=when.isoformat()))
+    else:
+        row.value = when.isoformat()
+    db.commit()
 
 
 def _redis_claim(url: str) -> Claim:
@@ -157,9 +200,18 @@ def _reset() -> None:
     db = SessionLocal()
     try:
         deleted = clear_ingested_data(db)
+        record_reset(db, datetime.now(UTC))
     finally:
         db.close()
-    logger.info("demo: nightly reset cleared %s", deleted)
+    logger.info("demo: reset cleared %s", deleted)
+
+
+def _last_reset() -> datetime | None:
+    db = SessionLocal()
+    try:
+        return get_last_reset(db)
+    finally:
+        db.close()
 
 
 def build_scheduler() -> DemoScheduler:
@@ -169,6 +221,7 @@ def build_scheduler() -> DemoScheduler:
         claim=_redis_claim(settings.redis_url),
         interval=timedelta(minutes=settings.demo_simulate_interval_minutes),
         reset_hour=settings.demo_reset_hour_utc,
+        last_reset=_last_reset,
     )
 
 

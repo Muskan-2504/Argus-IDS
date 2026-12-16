@@ -17,6 +17,7 @@ from app.main import app
 from app.models.alert import Alert
 from app.models.enums import Role
 from app.models.event import Event
+from app.models.system_state import SystemState
 from app.models.user import User
 
 
@@ -151,13 +152,17 @@ class Recorder:
         return True
 
 
-def _scheduler(rec: Recorder, *, reset_hour: int = 3) -> DemoScheduler:
+def _scheduler(
+    rec: Recorder, *, reset_hour: int = 3, last_reset: datetime | None = T0 - timedelta(hours=1)
+) -> DemoScheduler:
+    # Default: reset an hour ago, so no catch-up interferes.
     return DemoScheduler(
         simulate=lambda: rec.calls.append("simulate"),
         reset=lambda: rec.calls.append("reset"),
         claim=rec.claim,
         interval=timedelta(minutes=15),
         reset_hour=reset_hour,
+        last_reset=lambda: last_reset,
     )
 
 
@@ -213,6 +218,63 @@ def test_unclaimed_runs_are_skipped_but_rescheduled() -> None:
     assert rec.calls == []
 
 
+# --- catch-up on wake ---------------------------------------------------------------
+
+
+def test_wake_after_more_than_a_day_resets_first() -> None:
+    rec = Recorder()
+    sched = _scheduler(rec, last_reset=T0 - timedelta(hours=30))  # slept through 03:00
+    assert sched.tick(T0) == ["reset", "simulate"]
+    assert sched.tick(T0 + timedelta(minutes=1)) == []  # once per start, slot taken
+    assert rec.calls == ["reset", "simulate"]
+
+
+def test_wake_with_no_recorded_reset_resets() -> None:
+    rec = Recorder()
+    assert _scheduler(rec, last_reset=None).tick(T0) == ["reset", "simulate"]
+
+
+def test_wake_within_a_day_just_seeds() -> None:
+    rec = Recorder()
+    sched = _scheduler(rec, last_reset=T0 - timedelta(hours=23, minutes=59))
+    assert sched.tick(T0) == ["simulate"]
+
+
+def test_naive_last_reset_is_treated_as_utc() -> None:
+    rec = Recorder()
+    naive = (T0 - timedelta(hours=2)).replace(tzinfo=None)  # as SQLite hands it back
+    assert _scheduler(rec, last_reset=naive).tick(T0) == ["simulate"]
+
+
+def test_only_one_replica_catches_up() -> None:
+    shared = Recorder()
+    stale = T0 - timedelta(days=3)
+    a, b = _scheduler(shared, last_reset=stale), _scheduler(shared, last_reset=stale)
+    assert a.tick(T0) == ["reset", "simulate"]
+    assert b.tick(T0) == []
+    assert shared.calls == ["reset", "simulate"]
+
+
+def test_each_stale_value_gets_its_own_catch_up() -> None:
+    shared = Recorder()
+    first = _scheduler(shared, last_reset=T0 - timedelta(days=2))
+    assert first.tick(T0) == ["reset", "simulate"]
+    # Same hour, a later restart sees a different stale value (e.g. it was
+    # restored from backup): it must not be blocked by the first claim.
+    again = _scheduler(shared, last_reset=T0 - timedelta(days=3))
+    assert again.tick(T0 + timedelta(minutes=20)) == ["reset", "simulate"]
+
+
+def test_catch_up_checks_only_at_startup() -> None:
+    rec = Recorder()
+    when = {"last": T0 - timedelta(hours=1)}
+    sched = _scheduler(rec)
+    sched.last_reset = lambda: when["last"]
+    sched.tick(T0)
+    when["last"] = T0 - timedelta(days=5)  # would trigger, but only startup checks
+    assert sched.tick(T0 + timedelta(minutes=15)) == ["simulate"]
+
+
 # --- real work against the database -------------------------------------------------
 
 
@@ -227,10 +289,15 @@ def test_simulate_and_reset_hit_the_database(
     assert db_session.scalar(select(func.count()).select_from(Alert)) > 0
     assert db_session.scalar(select(func.count()).select_from(Event)) > 0
 
+    assert demo.get_last_reset(db_session) is None
     demo._reset()
     assert db_session.scalar(select(func.count()).select_from(Alert)) == 0
+    last = demo.get_last_reset(db_session)
+    assert last is not None and datetime.now(UTC) - last < timedelta(minutes=1)
+    demo._reset()  # second reset updates the same row
+    assert db_session.scalar(select(func.count()).select_from(SystemState)) == 1
     assert db_session.scalar(select(func.count()).select_from(Event)) == 0
-    assert db_session.scalar(select(func.count()).select_from(User)) == 0  # users untouched
+    assert db_session.scalar(select(func.count()).select_from(User)) == 0  # no users seeded
 
 
 # --- wiring -----------------------------------------------------------------------

@@ -18,12 +18,20 @@ compose() { docker compose "$@"; }
 
 step() { printf '\n==> %s\n' "$*"; }
 
+# Substring test on captured output. Never pipe into `grep -q` here: under
+# pipefail, grep exiting at the first match SIGPIPEs the writer and the
+# pipeline reports failure even though the text was found.
+contains() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
+backend_logs() { compose logs --no-color backend 2>&1; }
+count_in_backend_logs() { backend_logs | grep -c "$1" || true; }
+
 step "Building and starting the stack"
 compose up -d --build --wait --wait-timeout 300
 
 step "Dashboard is served"
-curl -fsS "$API/" | grep -q '<div id="root">'
-curl -fsS "$API/some/client/route" | grep -q '<div id="root">'  # SPA fallback
+contains "$(curl -fsS "$API/")" '<div id="root">' || { echo "no SPA shell at /" >&2; exit 1; }
+contains "$(curl -fsS "$API/some/client/route")" '<div id="root">' ||  # SPA fallback
+    { echo "no SPA fallback" >&2; exit 1; }
 echo "index.html served (incl. SPA fallback)"
 
 step "Health check through the proxy"
@@ -59,7 +67,7 @@ asyncio.run(main())
 PY
 
 step "No JWT in any container log"
-if compose logs --no-color 2>&1 | grep -q 'token=eyJ'; then
+if contains "$(compose logs --no-color 2>&1)" 'token=eyJ'; then
     echo "a WebSocket token was written to the logs" >&2
     exit 1
 fi
@@ -101,15 +109,35 @@ echo "username lock survived the restart (counters live in Redis)"
 
 step "Demo mode: restart the backend with DEMO_MODE=true"
 DEMO_MODE=true compose up -d --wait --wait-timeout 120 backend
-curl -fsS "$API/api/health" | grep -q '"demo_mode":true'
+contains "$(curl -fsS "$API/api/health")" '"demo_mode":true' ||
+    { echo "health doesn't report demo_mode" >&2; exit 1; }
 echo "health reports demo_mode"
 
 for _ in $(seq 1 30); do
-    compose logs backend 2>&1 | grep -q 'demo: simulated' && break
+    contains "$(backend_logs)" 'demo: simulated' && break
     sleep 1
 done
-compose logs backend 2>&1 | grep 'demo: simulated' | tail -1 ||
+contains "$(backend_logs)" 'demo: simulated' ||
     { echo "the demo scheduler never seeded" >&2; exit 1; }
+echo "demo scheduler seeded on boot"
+contains "$(backend_logs)" 'demo: reset cleared' ||
+    { echo "first demo boot (no reset recorded) didn't catch up" >&2; exit 1; }
+echo "first demo boot caught up on the reset (none recorded yet)"
+
+# Pretend the instance slept through the nightly reset: backdate it 2 days.
+compose exec -T db psql -U argus -qtA -c \
+    "UPDATE system_state SET value = to_char((now() - interval '2 days') AT TIME ZONE 'UTC',
+     'YYYY-MM-DD\"T\"HH24:MI:SS\"+00:00\"') WHERE key = 'demo.last_reset'"
+resets_before="$(count_in_backend_logs 'demo: reset cleared')"
+compose restart backend >/dev/null 2>&1
+DEMO_MODE=true compose up -d --wait --wait-timeout 120 backend  # keep demo mode
+for _ in $(seq 1 30); do
+    [ "$(count_in_backend_logs 'demo: reset cleared')" -gt "$resets_before" ] && break
+    sleep 1
+done
+[ "$(count_in_backend_logs 'demo: reset cleared')" -gt "$resets_before" ] ||
+    { echo "waking 2 days after the last reset didn't catch up" >&2; exit 1; }
+echo "woke 2 days after the last reset -> reset ran on startup"
 
 DEMO_TOKEN="$(curl -fsS -X POST "$API/api/auth/demo" |
     python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
