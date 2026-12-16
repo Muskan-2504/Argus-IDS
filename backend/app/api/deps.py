@@ -38,19 +38,31 @@ def _credentials_exception() -> HTTPException:
     )
 
 
+def user_from_token(db: Session, token: str) -> User | None:
+    """Resolve a JWT to its user, or ``None`` if the token is invalid, the
+    user no longer exists, or the account is deactivated.
+
+    The single source of truth for "who is this token", shared by the REST
+    dependency below and the WebSocket handshake.
+    """
+    try:
+        payload = decode_access_token(token)
+        token_data = TokenPayload.model_validate(payload)
+    except (jwt.PyJWTError, ValidationError):
+        return None
+    user = user_crud.get_user_by_username(db, token_data.sub)
+    if user is None or not user.is_active:
+        return None
+    return user
+
+
 def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)],
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
     """Decode the bearer token and load the matching active user."""
-    try:
-        payload = decode_access_token(token)
-        token_data = TokenPayload.model_validate(payload)
-    except (jwt.PyJWTError, ValidationError) as exc:
-        raise _credentials_exception() from exc
-
-    user = user_crud.get_user_by_username(db, token_data.sub)
-    if user is None or not user.is_active:
+    user = user_from_token(db, token)
+    if user is None:
         raise _credentials_exception()
     return user
 

@@ -5,7 +5,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.api.router import api_router
+from app.core import log_redaction
 from app.core.config import settings
+
+# Before anything is served: never log the WebSocket's ?token= JWT.
+log_redaction.install()
 
 app = FastAPI(
     title=settings.app_name,

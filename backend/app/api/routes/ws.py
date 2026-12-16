@@ -1,7 +1,8 @@
 """WebSocket endpoint streaming live alerts to authenticated dashboards.
 
 Browsers cannot set an ``Authorization`` header on a WebSocket, so the JWT is
-passed as a ``token`` query parameter and validated on connect. The wire
+passed as a ``token`` query parameter and validated on connect, with the same
+check as the REST API: the user must still exist and be active. The wire
 protocol is a small envelope: a ``{"type": "ready"}`` frame once subscribed,
 then ``{"type": "alert", "data": {...}}`` for each new alert.
 """
@@ -9,21 +10,27 @@ then ``{"type": "alert", "data": {...}}`` for each new alert.
 from __future__ import annotations
 
 import asyncio
+from typing import Annotated
 
-import jwt
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, status
+from sqlalchemy.orm import Session
 
-from app.core.security import decode_access_token
+from app.api.deps import user_from_token
+from app.db.session import get_db
 from app.realtime.broadcaster import broadcaster
 
 router = APIRouter()
 
 
 @router.websocket("/ws/alerts")
-async def ws_alerts(websocket: WebSocket, token: str = "") -> None:
-    try:
-        decode_access_token(token)
-    except jwt.PyJWTError:
+async def ws_alerts(
+    websocket: WebSocket, db: Annotated[Session, Depends(get_db)], token: str = ""
+) -> None:
+    user = user_from_token(db, token)
+    # Release the DB connection now: the socket may stay open for hours and
+    # must not pin a pooled connection for its whole lifetime.
+    db.close()
+    if user is None:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 

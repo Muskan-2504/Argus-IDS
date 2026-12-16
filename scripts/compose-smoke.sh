@@ -58,6 +58,13 @@ async def main() -> None:
 asyncio.run(main())
 PY
 
+step "No JWT in any container log"
+if compose logs --no-color 2>&1 | grep -q 'token=eyJ'; then
+    echo "a WebSocket token was written to the logs" >&2
+    exit 1
+fi
+echo "tokens redacted from nginx and uvicorn logs"
+
 step "Running the attack simulator inside the backend container"
 compose exec -T backend python -m app.cli simulate
 
