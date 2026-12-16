@@ -9,7 +9,7 @@ without a database for the match path.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from urllib.parse import unquote
 
 from sqlalchemy import func, select
@@ -61,24 +61,31 @@ def evaluate_threshold_rule(
     """Return a finding per group whose windowed count exceeds the threshold.
 
     The window ends at the group's most recent event (so replayed historical
-    logs are evaluated on their own timeline, not wall-clock). The selection
-    filter is applied in Python to stay dialect-agnostic over the JSON ``raw``.
+    logs are evaluated on their own timeline, not wall-clock). It never reaches
+    back past the ``window_end`` of the last alert this rule raised for the
+    same source IP, open or closed: events an alert already accounted for
+    can't combine with one new line to fire it again. The selection filter is
+    applied in Python to stay dialect-agnostic over the JSON ``raw``.
     """
     column = getattr(Event, rule.group_by)
+    rule_id = db.scalar(select(DetectionRule.id).where(DetectionRule.key == rule.key))
     findings: list[Finding] = []
 
     for value in {v for v in group_values if v is not None}:
         window_end = db.scalar(select(func.max(Event.timestamp)).where(column == value))
         if window_end is None:
             continue
-        window_start = window_end - timedelta(seconds=rule.window_seconds)
-        events = db.scalars(
-            select(Event).where(
-                column == value,
-                Event.timestamp >= window_start,
-                Event.timestamp <= window_end,
-            )
-        ).all()
+        conditions = [
+            column == value,
+            Event.timestamp >= window_end - timedelta(seconds=rule.window_seconds),
+            Event.timestamp <= window_end,
+        ]
+        consumed_until = _last_window_end(db, rule_id, rule, value)
+        if consumed_until is not None:
+            if consumed_until >= window_end:
+                continue  # nothing new since the last alert's window
+            conditions.append(Event.timestamp > consumed_until)
+        events = db.scalars(select(Event).where(*conditions)).all()
 
         matched = [e for e in events if selection_matches(e, rule.selection)]
         if rule.distinct_field is not None:
@@ -103,9 +110,25 @@ def evaluate_threshold_rule(
                 mitre_technique=rule.mitre_technique,
                 score=round(score, 2),
                 source_ip=value if rule.group_by == "source_ip" else None,
+                window_end=window_end,
             )
         )
     return findings
+
+
+def _last_window_end(
+    db: Session, rule_id: int | None, rule: ThresholdRule, value: str
+) -> datetime | None:
+    """Log time up to which this rule's alerts already cover ``value``.
+
+    Alerts record their source IP, so the bound applies to rules grouped by
+    ``source_ip`` (all shipped threshold rules are).
+    """
+    if rule_id is None or rule.group_by != "source_ip":
+        return None
+    return db.scalar(
+        select(func.max(Alert.window_end)).where(Alert.rule_id == rule_id, Alert.source_ip == value)
+    )
 
 
 def _is_duplicate(db: Session, finding: Finding, rule_id: int | None) -> bool:
@@ -113,21 +136,33 @@ def _is_duplicate(db: Session, finding: Finding, rule_id: int | None) -> bool:
 
     A match finding is unique per (rule, triggering event). A threshold finding
     is suppressed while an *open* alert already exists for the same (rule,
-    source IP) — re-detection won't spam until an analyst resolves it.
+    source IP) — re-detection won't spam until an analyst resolves it. The
+    open alert absorbs the activity: its ``window_end`` moves forward, so what
+    happened while it was open can't fire a fresh alert once it's resolved.
     """
     if finding.event_id is not None:
         existing = db.scalar(
             select(Alert.id).where(Alert.rule_id == rule_id, Alert.event_id == finding.event_id)
         )
-    else:
-        existing = db.scalar(
-            select(Alert.id).where(
-                Alert.rule_id == rule_id,
-                Alert.source_ip == finding.source_ip,
-                Alert.status == AlertStatus.open,
-            )
+        return existing is not None
+
+    open_alert = db.scalar(
+        select(Alert)
+        .where(
+            Alert.rule_id == rule_id,
+            Alert.source_ip == finding.source_ip,
+            Alert.status == AlertStatus.open,
         )
-    return existing is not None
+        .order_by(Alert.id.desc())
+        .limit(1)
+    )
+    if open_alert is None:
+        return False
+    if finding.window_end is not None and (
+        open_alert.window_end is None or finding.window_end > open_alert.window_end
+    ):
+        open_alert.window_end = finding.window_end
+    return True
 
 
 def _persist_findings(db: Session, findings: list[Finding]) -> list[Alert]:
@@ -162,6 +197,7 @@ def _persist_findings(db: Session, findings: list[Finding]) -> list[Alert]:
             mitre_technique=finding.mitre_technique,
             score=score,
             status=AlertStatus.open,
+            window_end=finding.window_end,
         )
         db.add(alert)
         alerts.append(alert)

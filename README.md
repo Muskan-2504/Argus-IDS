@@ -175,6 +175,11 @@ attack types plus brute force:
 
 On ingest, the engine evaluates every enabled rule over the new events and
 persists scored alerts (deduplicated so detections don't storm the queue).
+Threshold windows are **bounded by the last alert**: each alert records the
+log time its window closed, and the next window for that rule and source IP
+starts after it — whether the alert is open, resolved or a false positive —
+so events already accounted for can't combine with one new line to re-fire
+it. Activity that continues while an alert is open extends that alert.
 Analysts then move each alert through its lifecycle — *open → acknowledged →
 resolved / false-positive* — via the triage endpoint.
 

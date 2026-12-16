@@ -7,6 +7,7 @@ from sqlalchemy import (
     Enum,
     Float,
     ForeignKey,
+    Index,
     String,
     Text,
     func,
@@ -38,7 +39,13 @@ class Alert(Base):
     status: Mapped[AlertStatus] = mapped_column(
         Enum(AlertStatus), default=AlertStatus.open, nullable=False, index=True
     )
+    # Threshold alerts only: the log-time end of the window that fired. Later
+    # evaluations of the same (rule, source IP) count only events after it,
+    # whatever this alert's status, so old events can't re-trigger it.
+    window_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    __table_args__ = (Index("ix_alerts_rule_id_source_ip", "rule_id", "source_ip"),)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from app.models.enums import Severity
 
@@ -19,3 +20,4 @@ class Finding:
     score: float
     source_ip: str | None = None
     event_id: int | None = None
+    window_end: datetime | None = None  # threshold findings: log time the window closed

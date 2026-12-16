@@ -11,6 +11,8 @@ from app.detection.engine import (
 )
 from app.detection.loader import load_rules
 from app.detection.sync import sync_rules
+from app.models.alert import Alert
+from app.models.enums import AlertStatus
 from app.models.event import Event
 
 RULES = {r.key: r for r in load_rules()}
@@ -100,3 +102,93 @@ def test_sync_rules_is_idempotent(db_session: Session) -> None:
     # 4 YAML rules + 2 built-in anomaly detectors.
     assert sync_rules(db_session) == (6, 0)
     assert sync_rules(db_session) == (0, 6)
+
+
+# --- bounded threshold windows -------------------------------------------------
+
+IP = "203.0.113.9"
+FAILED = {"source_ip": IP, "protocol": "ssh", "raw": {"outcome": "failed"}}
+
+
+def _failed_at(db: Session, *seconds: int) -> list[Event]:
+    events = [Event(timestamp=BASE + timedelta(seconds=s), **FAILED) for s in seconds]
+    db.add_all(events)
+    db.commit()
+    for event in events:
+        db.refresh(event)
+    return events
+
+
+def _close(db: Session, alert: Alert, status: AlertStatus) -> None:
+    alert.status = status
+    db.commit()
+
+
+def test_threshold_alert_records_its_window_end(db_session: Session) -> None:
+    sync_rules(db_session)
+    events = _failed_at(db_session, 0, 1, 2, 3, 4)
+    [alert] = run_detection(db_session, events)
+    assert alert.window_end is not None
+    assert alert.window_end.replace(tzinfo=UTC) == BASE + timedelta(seconds=4)
+
+
+def test_resolved_alert_does_not_refire_from_old_events_plus_one(db_session: Session) -> None:
+    # The bug: 5 failures fire; the analyst resolves; one more failure inside
+    # the same 60s window used to re-fire because the window reached back over
+    # the 5 events the first alert already covered.
+    sync_rules(db_session)
+    [alert] = run_detection(db_session, _failed_at(db_session, 0, 1, 2, 3, 4))
+    _close(db_session, alert, AlertStatus.resolved)
+
+    assert run_detection(db_session, _failed_at(db_session, 30)) == []
+
+
+def test_false_positive_alert_also_bounds_the_window(db_session: Session) -> None:
+    sync_rules(db_session)
+    [alert] = run_detection(db_session, _failed_at(db_session, 0, 1, 2, 3, 4))
+    _close(db_session, alert, AlertStatus.false_positive)
+    # Unbounded, this 6th failure would cross the threshold again.
+    assert run_detection(db_session, _failed_at(db_session, 10)) == []
+
+
+def test_a_fresh_burst_after_the_alert_fires_again(db_session: Session) -> None:
+    sync_rules(db_session)
+    [first] = run_detection(db_session, _failed_at(db_session, 0, 1, 2, 3, 4))
+    _close(db_session, first, AlertStatus.resolved)
+
+    # Five *new* failures after the first window: a genuine new attack.
+    [second] = run_detection(db_session, _failed_at(db_session, 20, 21, 22, 23, 24))
+    assert second.id != first.id
+    assert second.window_end is not None
+    assert second.window_end.replace(tzinfo=UTC) == BASE + timedelta(seconds=24)
+
+
+def test_activity_while_open_is_absorbed_not_replayed(db_session: Session) -> None:
+    sync_rules(db_session)
+    [alert] = run_detection(db_session, _failed_at(db_session, 0, 1, 2, 3, 4))
+
+    # The attack continues while the alert is open: deduped, but the open
+    # alert's window moves forward to cover it.
+    assert run_detection(db_session, _failed_at(db_session, 5, 6, 7, 8, 9)) == []
+    db_session.refresh(alert)
+    assert alert.window_end is not None
+    assert alert.window_end.replace(tzinfo=UTC) == BASE + timedelta(seconds=9)
+
+    # Resolved, then one more line: everything before it is already covered.
+    _close(db_session, alert, AlertStatus.resolved)
+    assert run_detection(db_session, _failed_at(db_session, 12)) == []
+
+
+def test_window_bound_is_per_source_ip(db_session: Session) -> None:
+    sync_rules(db_session)
+    [alert] = run_detection(db_session, _failed_at(db_session, 0, 1, 2, 3, 4))
+    _close(db_session, alert, AlertStatus.resolved)
+
+    other = [
+        Event(timestamp=BASE + timedelta(seconds=s), **{**FAILED, "source_ip": "198.51.100.7"})
+        for s in (0, 1, 2, 3, 4)
+    ]
+    db_session.add_all(other)
+    db_session.commit()
+    [alert_b] = run_detection(db_session, other)
+    assert alert_b.source_ip == "198.51.100.7"
