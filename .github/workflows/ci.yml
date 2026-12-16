@@ -88,6 +88,30 @@ jobs:
       - name: Build (tsc + vite)
         run: npm run build
 
+  agent:
+    # The ingest agent is copied onto log hosts, so it must run on an old
+    # stock Python with nothing installed: test it on the oldest we support.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+
+      - name: Lint and format check (ruff, py39 target)
+        run: |
+          pip install ruff
+          ruff check .
+          ruff format --check .
+
+      - name: Tests (stdlib unittest, no dependencies)
+        run: python -m unittest discover -s tests -v
+
   compose-smoke:
     # Builds the real images, boots the stack with docker compose, and replays
     # the attack simulator inside it: an end-to-end check of the deployable

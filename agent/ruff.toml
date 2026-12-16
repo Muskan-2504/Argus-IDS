@@ -1,0 +1,6 @@
+# The agent runs on whatever Python the log host has: keep it 3.9-compatible.
+line-length = 100
+target-version = "py39"
+
+[lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]

@@ -12,6 +12,7 @@ Argus is a real-time intrusion-detection platform: it ingests real log data, run
 
 - **Layered detection** — Sigma-style signature rules **+** statistical (leave-one-out z-score) **+** ML (Isolation Forest) anomaly detection, every finding mapped to **MITRE ATT&CK** and risk-scored 0–100.
 - **Reads any log format** — Linux `auth.log`, nginx/Apache, Suricata EVE JSON, or something it has never seen: a generic extractor pulls IPs, ports, paths and auth outcomes out of JSON, `key=value`, or free text.
+- **Continuous ingest** — a dependency-free [agent](agent/) follows log files (rotation-safe, at-least-once) or a syslog pipe and ships them with a per-source API key; one stream can mix formats.
 - **Real-time** — alerts stream to a React/TypeScript dashboard over a WebSocket the instant detection fires.
 - **Closes the analyst loop** — flag an alert a false positive and the engine suppresses that rule + source IP; a tuning report surfaces the noisiest rules.
 - **Attack simulator** — `python -m app.cli simulate` replays brute-force, SQLi, port-scan, and DoS traffic through the real pipeline (and doubles as an end-to-end detection check).
@@ -168,6 +169,9 @@ JWT bearer token; access is gated by the role hierarchy **viewer < analyst < adm
 | `PATCH` | `/api/users/{id}/role` | admin | Change another user's role |
 | `POST` | `/api/ingest` | analyst | Ingest a JSON batch of raw log lines |
 | `POST` | `/api/ingest/file` | analyst | Ingest an uploaded log file |
+| `POST` | `/api/ingest/agent` | ingest key | Batch from the [ingest agent](agent/) (`Bearer argus_…` key, per-key rate limit) |
+| `GET`/`POST` | `/api/sources` | admin | Log sources; create one with its agent key (shown once) |
+| `POST`/`DELETE` | `/api/sources/{id}/keys[/{key_id}]` | admin | Issue another key / revoke one |
 | `GET`  | `/api/alerts` | any | List alerts (filter by status/severity/source IP) |
 | `GET`  | `/api/alerts/{id}` | any | Inspect a single alert |
 | `PATCH`| `/api/alerts/{id}/status` | analyst | Triage: acknowledge / resolve / false-positive |
@@ -298,9 +302,10 @@ argus-ids/
 │   │   ├── detection/  rule engine (rules/*.yml) + MITRE; anomaly/ML at M5
 │   │   ├── ingest/     parsers (auth.log, nginx, suricata) + service
 │   │   ├── enrich/     GeoIP + threat-intel             (M4)
-│   │   └── cli.py      admin bootstrap (create-admin)
+│   │   └── cli.py      admin bootstrap (create-admin, create-ingest-key, …)
 │   ├── alembic/        database migrations
 │   └── tests/          pytest suite (SQLite-backed)
+├── agent/              stdlib-only ingest agent (tails files / stdin → /api/ingest/agent)
 ├── frontend/           React + TS dashboard            (built at M3)
 ├── simulator/          attack-replay harness           (built at M6)
 ├── render.yaml         Render Blueprint (free-tier demo; see DEPLOY.md)

@@ -230,3 +230,41 @@ def test_cli_create_ingest_key(
     assert key is not None
     assert key.source.name == "fw"
     assert key.source.type == SourceType.suricata
+
+
+# -- the agent script against the real endpoint -----------------------------------
+
+
+def test_agent_script_end_to_end(
+    client: TestClient, admin: dict, db_session: Session, tmp_path, monkeypatch
+) -> None:
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "agent"))
+    import argus_agent
+
+    sync_rules(db_session)
+    issued = _issue(client, admin)
+    monkeypatch.setenv("ARGUS_API_KEY", issued["api_key"])
+
+    def transport(url: str, headers: dict, body: bytes) -> tuple[int, dict, bytes]:
+        path = url.split("://", 1)[1].split("/", 1)[1]
+        resp = client.post(f"/{path}", content=body, headers=headers)
+        return resp.status_code, dict(resp.headers), resp.content
+
+    log = tmp_path / "mixed.log"
+    log.write_text(MIXED + "\n")
+    argv = ["--url", "http://testserver", "--state", str(tmp_path / "s.json"), "--once", str(log)]
+    assert argus_agent.main(argv, transport=transport) == 0
+
+    events = db_session.scalars(select(Event)).all()
+    assert len(events) == 10
+    assert {e.source_id for e in events} == {issued["source"]["id"]}
+
+    # Revoke the key: the agent stops with exit code 2.
+    sid, kid = issued["source"]["id"], issued["key"]["id"]
+    client.delete(f"/api/sources/{sid}/keys/{kid}", headers=admin)
+    with log.open("a") as fh:
+        fh.write("one more line 192.0.2.1\n")
+    assert argus_agent.main(argv, transport=transport) == argus_agent.EXIT_FATAL

@@ -85,6 +85,63 @@ if [ "$ALERTS" -lt 1 ]; then
     exit 1
 fi
 
+step "Ingest agent: key from the CLI, mixed formats past blank lines"
+AGENT_DIR="$(mktemp -d)"
+trap 'rm -rf "$AGENT_DIR"' EXIT
+AGENT_KEY="$(compose exec -T backend python -m app.cli create-ingest-key --source smoke-host 2>/dev/null)"
+contains "$AGENT_KEY" 'argus_' || { echo "create-ingest-key printed no key" >&2; exit 1; }
+cat >"$AGENT_DIR/mixed.log" <<'LOG'
+Oct 10 13:55:30 web sshd[1234]: Failed password for root from 203.0.113.5 port 22 ssh2
+Oct 10 13:55:31 web sshd[1234]: Failed password for root from 203.0.113.5 port 22 ssh2
+
+198.51.100.9 - - [10/Oct/2024:13:55:40 +0000] "GET /items?id=1%20UNION%20SELECT%20password%20FROM%20users HTTP/1.1" 200 512 "-" "curl"
+
+{"timestamp":"2024-10-10T13:55:42+0000","event_type":"alert","src_ip":"192.0.2.7","dest_ip":"10.0.0.1","dest_port":22,"proto":"TCP"}
+LOG
+agent() {
+    ARGUS_URL="$API" ARGUS_API_KEY="$1" python3 agent/argus_agent.py \
+        --state "$AGENT_DIR/state.json" "${@:2}" "$AGENT_DIR/mixed.log"
+}
+out="$(agent "$AGENT_KEY" --once 2>&1)"
+echo "$out"
+contains "$out" 'sent 4 lines: 4 parsed' || { echo "agent batch not fully parsed" >&2; exit 1; }
+
+step "Ingest agent: follows the file and resumes from its saved position"
+# Started directly (not via the function) so $! is the agent and gets the SIGTERM.
+ARGUS_URL="$API" ARGUS_API_KEY="$AGENT_KEY" python3 agent/argus_agent.py \
+    --state "$AGENT_DIR/state.json" --poll-interval 0.2 --flush-interval 0.2 \
+    "$AGENT_DIR/mixed.log" >"$AGENT_DIR/follow.out" 2>&1 &
+AGENT_PID=$!
+sleep 1
+echo "Oct 10 13:56:00 web sshd[1234]: Failed password for admin from 203.0.113.6 port 22 ssh2" \
+    >>"$AGENT_DIR/mixed.log"
+for _ in $(seq 1 50); do
+    contains "$(cat "$AGENT_DIR/follow.out")" 'sent 1 lines' && break
+    sleep 0.2
+done
+kill -TERM "$AGENT_PID"
+wait "$AGENT_PID"
+cat "$AGENT_DIR/follow.out"
+contains "$(cat "$AGENT_DIR/follow.out")" 'sent 1 lines: 1 parsed' ||
+    { echo "agent did not ship the appended line" >&2; exit 1; }
+if contains "$(cat "$AGENT_DIR/follow.out")" 'sent 4 lines'; then
+    echo "agent re-sent lines it had already delivered" >&2
+    exit 1
+fi
+
+step "Ingest agent: an admin-issued key stops working once revoked"
+issued="$(curl -fsS -X POST "$API/api/sources" -H "Authorization: Bearer $TOKEN" \
+    -H 'Content-Type: application/json' -d '{"name":"smoke-revoked"}')"
+read -r SRC_ID KEY_ID API_KEY < <(printf '%s' "$issued" | python3 -c \
+    'import json,sys; d=json.load(sys.stdin); print(d["source"]["id"], d["key"]["id"], d["api_key"])')
+curl -fsS -o /dev/null -X DELETE -H "Authorization: Bearer $TOKEN" \
+    "$API/api/sources/$SRC_ID/keys/$KEY_ID"
+rm -f "$AGENT_DIR/state.json"
+status=0
+agent "$API_KEY" --once >/dev/null 2>&1 || status=$?
+[ "$status" = 2 ] || { echo "revoked key: expected exit 2, got $status" >&2; exit 1; }
+echo "revoked key -> agent exits 2"
+
 step "Login rate limiting (Redis-backed)"
 login_status() {
     curl -s -o /dev/null -w '%{http_code}' -X POST "$API/api/auth/login" \
