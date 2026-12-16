@@ -96,6 +96,23 @@ its own origin by default. To point it elsewhere, build it with
 origin (comma-separated or a JSON list). Host ports are configurable with
 `FRONTEND_PORT`, `API_PORT`, `POSTGRES_PORT` and `REDIS_PORT`.
 
+**Behind another proxy (Render, Caddy, a load balancer)?** By default the
+bundled nginx treats itself as the edge: the client IP is the TCP peer, and any
+`X-Forwarded-For` a client sends is discarded. Behind another proxy that would
+give every user the proxy's IP, and one shared login rate-limit bucket. Set
+`TRUSTED_PROXIES` to that proxy's IPs/CIDRs (comma-separated) and nginx takes
+the client IP from the header it sends:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TRUSTED_PROXIES` | *(off)* | Proxies allowed to report the client IP |
+| `REAL_IP_HEADER` | `X-Forwarded-For` | Header carrying it (e.g. `X-Real-IP`) |
+| `REAL_IP_RECURSIVE` | `off` | `off` uses the last address in the header (the one the trusted proxy appended), so a client can't forge it. Turn `on` only if every hop is listed in `TRUSTED_PROXIES`. |
+
+Render appends to `X-Forwarded-For` rather than replacing it, so keep
+`REAL_IP_RECURSIVE=off`; Caddy replaces it by default. Invalid values stop the
+container at boot. After deploying, check the API log shows real client IPs.
+
 Local backend dev (without Docker):
 
 ```bash

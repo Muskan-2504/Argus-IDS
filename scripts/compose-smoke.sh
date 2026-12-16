@@ -130,4 +130,35 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN"
 [ "$code" = 403 ] || { echo "clear allowed in demo mode ($code)" >&2; exit 1; }
 echo "/maintenance/clear refused for the admin in demo mode (403)"
 
+step "Client IP: spoofed X-Forwarded-For is ignored by default"
+# Which address the API logs for a uniquely tagged request.
+seen_ip() {
+    compose logs backend 2>&1 | grep "probe=$1 " | tail -1 |
+        sed -E 's/.*INFO: +([^ ]+):[0-9]+ - .*/\1/'
+}
+curl -fsS -o /dev/null -H 'X-Forwarded-For: 6.6.6.6' "$API/api/health?probe=edge"
+sleep 1
+ip="$(seen_ip edge)"
+[ -n "$ip" ] && [ "$ip" != 6.6.6.6 ] || { echo "spoofed IP reached the API ($ip)" >&2; exit 1; }
+echo "API saw the TCP peer $ip, not the spoofed 6.6.6.6"
+
+step "Client IP: TRUSTED_PROXIES honours the proxy's X-Forwarded-For"
+# Requests from the host reach nginx via the Docker bridge (172.16.0.0/12),
+# which stands in for Render/Caddy here.
+TRUSTED_PROXIES=172.16.0.0/12 compose up -d --wait --wait-timeout 120 frontend
+curl -fsS -o /dev/null -H 'X-Forwarded-For: 203.0.113.77' "$API/api/health?probe=trusted"
+# A client-forged entry on the left loses: only the proxy's own (last) entry counts.
+curl -fsS -o /dev/null -H 'X-Forwarded-For: 6.6.6.6, 203.0.113.88' "$API/api/health?probe=forged"
+sleep 1
+[ "$(seen_ip trusted)" = 203.0.113.77 ] || { echo "trusted proxy IP ignored" >&2; exit 1; }
+[ "$(seen_ip forged)" = 203.0.113.88 ] || { echo "leftmost forged IP won" >&2; exit 1; }
+echo "API saw 203.0.113.77, and 203.0.113.88 (not the forged 6.6.6.6)"
+
+if TRUSTED_PROXIES='10.0.0.0/8; deny all' compose run --rm --no-deps -T frontend >/dev/null 2>&1; then
+    echo "frontend started with an invalid TRUSTED_PROXIES" >&2
+    exit 1
+fi
+echo "invalid TRUSTED_PROXIES refuses to start"
+compose up -d --wait --wait-timeout 120 frontend  # back to the default
+
 step "Smoke test passed"

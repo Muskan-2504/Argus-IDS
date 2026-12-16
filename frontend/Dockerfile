@@ -15,6 +15,8 @@ FROM nginxinc/nginx-unprivileged:1.27-alpine
 # Rendered by the image's entrypoint with envsubst into conf.d/default.conf.
 ENV BACKEND_URL=http://backend:8000
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
+# Opt-in realip config for running behind another proxy (TRUSTED_PROXIES).
+COPY nginx/15-trusted-proxies.sh /docker-entrypoint.d/15-trusted-proxies.sh
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \

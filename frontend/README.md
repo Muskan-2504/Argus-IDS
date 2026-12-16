@@ -35,7 +35,11 @@ origin, so no CORS setup is needed.
 To host the dashboard apart from the API, set `VITE_API_URL` at build time
 (`docker build --build-arg VITE_API_URL=https://api.example.com .`). REST
 calls go to that origin and the WebSocket to its `ws://`/`wss://` twin; add
-the dashboard's origin to the backend's `CORS_ORIGINS`. URL handling lives in
+the dashboard's origin to the backend's `CORS_ORIGINS`.
+
+Behind another reverse proxy, set `TRUSTED_PROXIES` (see the root README) so
+nginx takes the client IP from that proxy; the logic lives in
+[`nginx/15-trusted-proxies.sh`](nginx/15-trusted-proxies.sh). URL handling lives in
 [`src/api/config.ts`](src/api/config.ts).
 
 ## Scripts

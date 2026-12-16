@@ -68,6 +68,13 @@ services:
       context: ./frontend
       args:
         VITE_API_URL: ${VITE_API_URL:-}
+    environment:
+      # Off by default (nginx is the edge). Behind Render, Caddy or a load
+      # balancer, list its IPs/CIDRs so each user keeps their own client IP
+      # (and rate-limit bucket). See frontend/nginx/15-trusted-proxies.sh.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      REAL_IP_HEADER: ${REAL_IP_HEADER:-X-Forwarded-For}
+      REAL_IP_RECURSIVE: ${REAL_IP_RECURSIVE:-off}
     ports:
       - "${FRONTEND_PORT:-8080}:8080"
     depends_on:

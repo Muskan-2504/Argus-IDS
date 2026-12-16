@@ -24,9 +24,10 @@ server {
         proxy_pass ${BACKEND_URL};
         proxy_http_version 1.1;
         proxy_set_header Host $host;
-        # Overwrite, never append: nginx is the edge, so a client-supplied
-        # X-Forwarded-For must not reach the API (it feeds login rate limits).
-        # Behind another load balancer, configure real_ip for it here instead.
+        # Overwrite, never append: a client-supplied X-Forwarded-For must not
+        # reach the API (it feeds login rate limits). $remote_addr is the TCP
+        # peer, or, when TRUSTED_PROXIES is set, the client IP that the
+        # trusted proxy reported (see 15-trusted-proxies.sh).
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Upgrade $http_upgrade;
