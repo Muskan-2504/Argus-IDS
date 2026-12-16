@@ -239,7 +239,7 @@ argus-ids/
 - [x] **M5 — Intelligence:** statistical + ML anomaly detection, MITRE ATT&CK catalog + coverage, risk scoring, any-format log analysis
 - [x] **M6 — Demo & tuning:** attack-replay simulator, false-positive tuning loop, demo guide
 
-**All six milestones complete** — [113 commits](https://github.com/Muskan-2504/Argus-IDS/commits/main) telling the build story, milestone by milestone.
+**All six milestones complete** — the [commit history](https://github.com/Muskan-2504/Argus-IDS/commits/main) tells the build story, milestone by milestone.
 
 ## Screenshots
 
