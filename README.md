@@ -132,7 +132,8 @@ JWT bearer token; access is gated by the role hierarchy **viewer < analyst < adm
 | Method | Path | Role | Purpose |
 |---|---|---|---|
 | `POST` | `/api/auth/register` | public | Self-register (always created as `viewer`) |
-| `POST` | `/api/auth/login` | public | Exchange credentials for a JWT |
+| `POST` | `/api/auth/login` | public | Exchange credentials for a JWT (rate limited) |
+| `POST` | `/api/auth/demo` | public | Passwordless read-only `viewer` token (`DEMO_MODE` only) |
 | `GET`  | `/api/auth/me` | any | Current user profile |
 | `GET`/`POST` | `/api/users` | admin | List / create users with an explicit role |
 | `PATCH` | `/api/users/{id}/role` | admin | Change another user's role |
@@ -144,9 +145,9 @@ JWT bearer token; access is gated by the role hierarchy **viewer < analyst < adm
 | `WS`   | `/api/ws/alerts?token=…` | any | Live alert stream (WebSocket) |
 | `POST` | `/api/ingest/analyze` | analyst | Analyze pasted logs (auto-detect format) → threats found |
 | `POST` | `/api/detection/anomaly-scan` | analyst | Run statistical + ML anomaly detectors over the recent window |
-| `GET`  | `/api/detection/mitre-coverage` | analyst | ATT&CK techniques the rules cover, with alert counts |
-| `GET`  | `/api/detection/tuning` | analyst | Per-rule false-positive rate + suppressed IPs |
-| `POST` | `/api/maintenance/clear` | admin | Wipe events / alerts / enrichment (reset demo data) |
+| `GET`  | `/api/detection/mitre-coverage` | any | ATT&CK techniques the rules cover, with alert counts |
+| `GET`  | `/api/detection/tuning` | any | Per-rule false-positive rate + suppressed IPs |
+| `POST` | `/api/maintenance/clear` | admin | Wipe events / alerts / enrichment (disabled in `DEMO_MODE`) |
 
 Ingestion parses real log formats — Linux `auth.log`, nginx/Apache combined
 access logs, and Suricata EVE JSON — into normalized, indexed events.
@@ -227,6 +228,29 @@ unknown firewall or app log still gets scanned.
   engine suppresses future alerts for that `(rule, source IP)` pair;
   `GET /api/detection/tuning` reports each rule's alert volume, false-positive
   rate, and suppressed-IP count so noisy rules are easy to spot and retune.
+
+### Public demo mode
+
+Set `DEMO_MODE=true` to host Argus as a public showcase:
+
+- The login page gains **Explore the live demo**: a passwordless sign-in to a
+  read-only `viewer` account (`POST /api/auth/demo`). It sees every alert,
+  chart and report but can't ingest, triage or administer anything. The
+  endpoint refuses to issue tokens if the demo username belongs to an analyst
+  or admin.
+- The attack simulator runs inside the API on boot and every
+  `DEMO_SIMULATE_INTERVAL_MINUTES` (default 15), so alerts keep streaming into
+  open dashboards over the WebSocket.
+- At `DEMO_RESET_HOUR_UTC` (default 3) all events, alerts and enrichment are
+  wiped and the simulator immediately re-seeds. Users and rules are kept.
+- `POST /api/maintenance/clear` is disabled, even for admins.
+
+Each scheduled run claims its time slot in Redis first, so a second replica
+(e.g. during a rolling deploy) doesn't double up.
+
+```bash
+DEMO_MODE=true docker compose up --build
+```
 
 
 

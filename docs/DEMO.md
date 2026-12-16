@@ -105,4 +105,8 @@ extractor pulls the IP + "failure" out anyway — Results shows *Generic
 - **Anomaly detection:** `POST /api/detection/anomaly-scan` (in `/docs`) flags
   IPs whose behaviour is a statistical/ML outlier over the recent window.
 - **RBAC:** register a viewer account — no Analyze tab, no triage, 403 on admin actions.
+- **Public demo mode:** `DEMO_MODE=true docker compose up --build`, then open
+  http://localhost:8080 and click **Explore the live demo**. You're signed in
+  read-only; simulated attacks land every 15 minutes and the data resets
+  nightly. See the README's *Public demo mode* section for the settings.
 - **API docs:** interactive Swagger UI at **http://localhost:8000/docs**.

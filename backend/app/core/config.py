@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Resolve .env by absolute path (backend/.env) so it is found no matter which
@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     rate_limit_storage_uri: str | None = None
     auth_rate_limit_per_ip: str = "20/minute"  # every login/register attempt
     login_rate_limit_per_user: str = "5/15 minutes"  # failed logins per username
+
+    # Public demo: read-only login (POST /api/auth/demo), the attack simulator
+    # on a schedule, a nightly data reset, and /maintenance/clear disabled.
+    demo_mode: bool = False
+    demo_username: str = "demo"
+    demo_simulate_interval_minutes: int = Field(default=15, ge=1, le=1440)
+    demo_reset_hour_utc: int = Field(default=3, ge=0, le=23)
 
     # Bootstrap admin, created on container boot by `app.cli ensure-admin` if
     # all three are set and the username doesn't exist yet. Never overwritten.

@@ -1,5 +1,6 @@
-"""Authentication endpoints: register, login, and 'who am I'."""
+"""Authentication endpoints: register, login, demo login, and 'who am I'."""
 
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -12,10 +13,12 @@ from app.core.ratelimit import Blocked, get_auth_limiter
 from app.core.security import create_access_token
 from app.crud import user as user_crud
 from app.db.session import get_db
+from app.demo import DemoUserError, ensure_demo_user
 from app.schemas.auth import Token
 from app.schemas.user import UserRead, UserRegister
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+logger = logging.getLogger(__name__)
 
 DbSession = Annotated[Session, Depends(get_db)]
 
@@ -73,6 +76,31 @@ def login(
             detail="Incorrect username or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    user_crud.touch_last_login(db, user)
+    token = create_access_token(subject=user.username, role=user.role.value)
+    return Token(access_token=token, expires_in=settings.access_token_expire_minutes * 60)
+
+
+@router.post("/demo", response_model=Token)
+def demo_login(request: Request, db: DbSession) -> Token:
+    """Passwordless sign-in to the read-only demo account (``DEMO_MODE`` only).
+
+    The account is a ``viewer``: it can browse every alert and report but
+    cannot ingest, triage or administer anything.
+    """
+    if not settings.demo_mode:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not Found")
+    if blocked := get_auth_limiter().check_attempt("demo", _client_ip(request)):
+        raise _too_many(blocked)
+    try:
+        user = ensure_demo_user(db, settings.demo_username)
+    except DemoUserError as exc:
+        logger.exception("demo login misconfigured")
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Demo login is unavailable."
+        ) from exc
+    if not user.is_active:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Demo login is unavailable.")
     user_crud.touch_last_login(db, user)
     token = create_access_token(subject=user.username, role=user.role.value)
     return Token(access_token=token, expires_in=settings.access_token_expire_minutes * 60)

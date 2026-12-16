@@ -16,12 +16,18 @@ const linkClass = (isActive: boolean): string =>
     : 'rounded-md px-3 py-1 text-slate-400 transition hover:bg-slate-800/60 hover:text-slate-200'
 
 export function Header() {
-  const { user, logout } = useAuth()
+  const { user, logout, demoMode } = useAuth()
   const canAnalyze = user?.role === 'admin' || user?.role === 'analyst'
   const items = NAV.filter((item) => !item.analystOnly || canAnalyze)
 
   return (
     <header className="border-b border-slate-800 bg-slate-900/60">
+      {demoMode && (
+        <div className="bg-sky-950/60 px-4 py-1.5 text-center text-xs text-sky-300">
+          Public demo · read-only · simulated attacks arrive every few minutes and the data
+          resets nightly
+        </div>
+      )}
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
         <div className="flex items-center gap-6">
           <NavLink to="/" className="flex items-center gap-2">

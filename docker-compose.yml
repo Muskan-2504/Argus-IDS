@@ -42,6 +42,11 @@ services:
       CREATE_ADMIN_EMAIL: ${CREATE_ADMIN_EMAIL:-}
       CREATE_ADMIN_PASSWORD: ${CREATE_ADMIN_PASSWORD:-}
       GEOIP_USE_IPAPI: ${GEOIP_USE_IPAPI:-false}
+      # Public demo: read-only "Explore the live demo" login, the simulator on
+      # a schedule, a nightly data reset, and /maintenance/clear disabled.
+      DEMO_MODE: ${DEMO_MODE:-false}
+      DEMO_SIMULATE_INTERVAL_MINUTES: ${DEMO_SIMULATE_INTERVAL_MINUTES:-15}
+      DEMO_RESET_HOUR_UTC: ${DEMO_RESET_HOUR_UTC:-3}
       AUTH_RATE_LIMIT_PER_IP: ${AUTH_RATE_LIMIT_PER_IP:-20/minute}
       LOGIN_RATE_LIMIT_PER_USER: ${LOGIN_RATE_LIMIT_PER_USER:-5/15 minutes}
       ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}

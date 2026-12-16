@@ -1,4 +1,5 @@
-"""On-demand detection operations (analyst+)."""
+"""Detection operations: read-only reports for any signed-in user, the
+on-demand anomaly scan for analysts and up."""
 
 from typing import Annotated
 
@@ -6,7 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_min_role
+from app.api.deps import get_current_user, require_min_role
 from app.crud import alert as alert_crud
 from app.db.session import get_db
 from app.detection.engine import run_anomaly_scan
@@ -21,13 +22,17 @@ from app.schemas.detection import MitreCoverage, RuleTuning
 router = APIRouter(
     prefix="/detection",
     tags=["detection"],
-    dependencies=[Depends(require_min_role(Role.analyst))],
+    dependencies=[Depends(get_current_user)],
 )
 
 DbSession = Annotated[Session, Depends(get_db)]
 
 
-@router.post("/anomaly-scan", response_model=list[AlertRead])
+@router.post(
+    "/anomaly-scan",
+    response_model=list[AlertRead],
+    dependencies=[Depends(require_min_role(Role.analyst))],
+)
 def anomaly_scan(
     db: DbSession,
     window_seconds: Annotated[int, Query(ge=10, le=86_400)] = 300,

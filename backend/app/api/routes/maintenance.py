@@ -2,17 +2,14 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import delete, func, select
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_min_role
+from app.core.config import settings
+from app.crud.maintenance import clear_ingested_data
 from app.db.session import get_db
-from app.models.alert import Alert
-from app.models.enrichment import IpEnrichment
 from app.models.enums import Role
-from app.models.event import Event
-from app.models.log_source import LogSource
 
 router = APIRouter(
     prefix="/maintenance",
@@ -22,21 +19,17 @@ router = APIRouter(
 
 DbSession = Annotated[Session, Depends(get_db)]
 
-# Tables wiped by a clear. Users and detection rules are intentionally kept.
-_CLEARABLE = (Alert, Event, IpEnrichment, LogSource)
-
 
 @router.post("/clear")
 def clear_data(db: DbSession) -> dict[str, dict[str, int]]:
     """Delete all ingested events, alerts, and enrichment (admin only).
 
     Leaves user accounts and detection rules intact, so the system is ready to
-    analyze fresh logs. Returns the row counts removed per table.
+    analyze fresh logs. Returns the row counts removed per table. Disabled in
+    demo mode, where the data is reset on a schedule instead.
     """
-    deleted: dict[str, int] = {}
-    for model in _CLEARABLE:
-        count = db.scalar(select(func.count()).select_from(model)) or 0
-        db.execute(delete(model))
-        deleted[model.__tablename__] = count
-    db.commit()
-    return {"deleted": deleted}
+    if settings.demo_mode:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Clearing data is disabled in demo mode; it resets nightly."
+        )
+    return {"deleted": clear_ingested_data(db)}

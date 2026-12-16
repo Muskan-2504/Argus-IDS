@@ -99,4 +99,35 @@ code="$(login_status smoke-victim wrong-password)"
 [ "$code" = 429 ] || { echo "lock lost on restart (got $code): not in Redis?" >&2; exit 1; }
 echo "username lock survived the restart (counters live in Redis)"
 
+step "Demo mode: restart the backend with DEMO_MODE=true"
+DEMO_MODE=true compose up -d --wait --wait-timeout 120 backend
+curl -fsS "$API/api/health" | grep -q '"demo_mode":true'
+echo "health reports demo_mode"
+
+for _ in $(seq 1 30); do
+    compose logs backend 2>&1 | grep -q 'demo: simulated' && break
+    sleep 1
+done
+compose logs backend 2>&1 | grep 'demo: simulated' | tail -1 ||
+    { echo "the demo scheduler never seeded" >&2; exit 1; }
+
+DEMO_TOKEN="$(curl -fsS -X POST "$API/api/auth/demo" |
+    python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
+ROLE="$(curl -fsS -H "Authorization: Bearer $DEMO_TOKEN" "$API/api/auth/me" |
+    python3 -c 'import json,sys; print(json.load(sys.stdin)["role"])')"
+[ "$ROLE" = viewer ] || { echo "demo login gave role $ROLE" >&2; exit 1; }
+echo "demo login -> viewer"
+
+code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $DEMO_TOKEN" \
+    -X POST "$API/api/ingest/analyze" -H 'Content-Type: application/json' \
+    -d '{"text": "x"}')"
+[ "$code" = 403 ] || { echo "demo viewer could ingest ($code)" >&2; exit 1; }
+echo "demo viewer cannot ingest (403)"
+
+TOKEN="$(login)"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
+    -X POST "$API/api/maintenance/clear")"
+[ "$code" = 403 ] || { echo "clear allowed in demo mode ($code)" >&2; exit 1; }
+echo "/maintenance/clear refused for the admin in demo mode (403)"
+
 step "Smoke test passed"

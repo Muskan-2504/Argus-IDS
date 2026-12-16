@@ -8,3 +8,4 @@ class HealthResponse(BaseModel):
     app: str
     environment: str
     version: str
+    demo_mode: bool = False

@@ -76,9 +76,14 @@ def test_tuning_report_computes_false_positive_rate(
     assert any(row["rule_key"] == "brute_force_ssh" for row in resp.json())
 
 
-def test_tuning_requires_analyst(
+def test_tuning_is_readable_by_viewers(
     client: TestClient, make_user: Callable[..., User], auth_headers: Callable[..., dict[str, str]]
 ) -> None:
+    # A read-only report: any signed-in user (incl. the demo viewer) may see it.
     make_user("viewer_user", role=Role.viewer)
     resp = client.get("/api/detection/tuning", headers=auth_headers("viewer_user"))
-    assert resp.status_code == 403
+    assert resp.status_code == 200
+
+
+def test_tuning_requires_login(client: TestClient) -> None:
+    assert client.get("/api/detection/tuning").status_code == 401

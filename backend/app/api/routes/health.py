@@ -17,4 +17,5 @@ def health() -> HealthResponse:
         app=settings.app_name,
         environment=settings.environment,
         version=__version__,
+        demo_mode=settings.demo_mode,
     )

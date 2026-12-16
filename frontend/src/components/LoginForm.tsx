@@ -5,11 +5,23 @@ import { ApiError } from '../api/client'
 import { useAuth } from '../auth/useAuth'
 
 export function LoginForm() {
-  const { login } = useAuth()
+  const { login, loginDemo, demoMode } = useAuth()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+
+  async function handleDemo() {
+    setSubmitting(true)
+    setError(null)
+    try {
+      await loginDemo()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Demo sign-in failed. Please try again.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -70,6 +82,22 @@ export function LoginForm() {
         >
           {submitting ? 'Signing in…' : 'Sign in'}
         </button>
+
+        {demoMode && (
+          <div className="space-y-2 border-t border-slate-800 pt-5 text-center">
+            <button
+              type="button"
+              onClick={handleDemo}
+              disabled={submitting}
+              className="w-full rounded-lg border border-sky-700 px-3 py-2 font-medium text-sky-300 transition hover:bg-sky-950/40 disabled:opacity-50"
+            >
+              Explore the live demo
+            </button>
+            <p className="text-xs text-slate-500">
+              Read-only. Simulated attacks run every few minutes; data resets nightly.
+            </p>
+          </div>
+        )}
       </form>
     </div>
   )

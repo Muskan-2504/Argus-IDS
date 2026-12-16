@@ -8,6 +8,15 @@ import { AuthContext } from './context'
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
+  const [demoMode, setDemoMode] = useState(false)
+
+  // Ask the API whether this is the public demo (unauthenticated endpoint).
+  useEffect(() => {
+    api
+      .health()
+      .then((h) => setDemoMode(h.demo_mode))
+      .catch(() => setDemoMode(false))
+  }, [])
 
   // Restore the session on load if a token is already stored.
   useEffect(() => {
@@ -28,13 +37,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(await api.me())
   }, [])
 
+  const loginDemo = useCallback(async () => {
+    const token = await api.demoLogin()
+    tokenStore.set(token.access_token)
+    setUser(await api.me())
+  }, [])
+
   const logout = useCallback(() => {
     tokenStore.clear()
     setUser(null)
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, demoMode, login, loginDemo, logout }}>
       {children}
     </AuthContext.Provider>
   )

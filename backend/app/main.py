@@ -1,5 +1,10 @@
 """Argus FastAPI application entry point."""
 
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -11,10 +16,36 @@ from app.core.config import settings
 # Before anything is served: never log the WebSocket's ?token= JWT.
 log_redaction.install()
 
+# Uvicorn only configures its own loggers; give ours a handler so INFO lines
+# (e.g. the demo scheduler's) reach the container log.
+_app_logger = logging.getLogger("app")
+if not _app_logger.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s - %(message)s"))
+    _app_logger.addHandler(_handler)
+    _app_logger.setLevel(logging.INFO)
+
+
+@contextlib.asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Start the demo scheduler in DEMO_MODE; stop it on shutdown."""
+    task: asyncio.Task[None] | None = None
+    if settings.demo_mode:
+        from app.demo import run_demo_scheduler
+
+        task = asyncio.create_task(run_demo_scheduler())
+    yield
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
 app = FastAPI(
     title=settings.app_name,
     version=__version__,
     description="Argus — real-time intrusion detection platform.",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

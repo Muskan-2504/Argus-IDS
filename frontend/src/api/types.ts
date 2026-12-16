@@ -18,6 +18,14 @@ export interface User {
   last_login: string | null
 }
 
+export interface Health {
+  status: string
+  app: string
+  environment: string
+  version: string
+  demo_mode: boolean
+}
+
 export interface Token {
   access_token: string
   token_type: string

@@ -8,6 +8,7 @@ import type {
   AnalyzeRequest,
   AnalyzeResult,
   ClearResult,
+  Health,
   MitreCoverage,
   RuleTuning,
   Token,
@@ -77,6 +78,11 @@ export const api = {
     if (!response.ok) throw new ApiError(response.status, await errorDetail(response))
     return (await response.json()) as Token
   },
+
+  /** Passwordless read-only sign-in; only exists when the API runs in demo mode. */
+  demoLogin: (): Promise<Token> => request<Token>('/api/auth/demo', { method: 'POST' }),
+
+  health: (): Promise<Health> => request<Health>('/api/health'),
 
   me: (): Promise<User> => request<User>('/api/auth/me'),
 
