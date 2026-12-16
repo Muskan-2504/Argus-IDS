@@ -80,6 +80,17 @@ class AuthRateLimiter:
         except Exception:
             logger.exception("auth rate limiter unavailable; failure not recorded")
 
+    def consume(self, limit: str, *ids: str) -> Blocked | None:
+        """Count one hit against an arbitrary ``limit`` (e.g. "120/minute")
+        keyed by ``ids``; ``Blocked`` once it's spent. Fails open like the rest."""
+        item = parse(limit)
+        try:
+            if not self._limiter.hit(item, _NAMESPACE, *ids):
+                return Blocked(ids[0] if ids else "", self._retry_after(item, *ids))
+        except Exception:
+            logger.exception("rate limiter unavailable; allowing the request")
+        return None
+
     def reset(self) -> None:
         """Clear every counter (used by tests)."""
         self._storage.reset()

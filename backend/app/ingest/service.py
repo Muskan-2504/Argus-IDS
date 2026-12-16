@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from collections import Counter
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.crud.log_source import get_or_create as get_or_create_source
 from app.detection.engine import run_detection
 from app.enrich.service import enrich_ips
 from app.ingest.detect import classify_line
@@ -19,18 +19,7 @@ from app.ingest.parsers.base import LogParser, ParsedEvent
 from app.models.alert import Alert
 from app.models.enums import SourceType
 from app.models.event import Event
-from app.models.log_source import LogSource
 from app.schemas.ingest import IngestResult
-
-
-def _get_or_create_source(db: Session, name: str, source_type: SourceType) -> LogSource:
-    source = db.scalar(select(LogSource).where(LogSource.name == name))
-    if source is None:
-        source = LogSource(name=name, type=source_type)
-        db.add(source)
-        db.commit()
-        db.refresh(source)
-    return source
 
 
 def ingest_lines(
@@ -111,7 +100,7 @@ def analyze_lines(
     batch_type = source_type or (
         dominant_format(formats) if len(formats) <= 1 else SourceType.custom
     )
-    source = _get_or_create_source(db, source_name, batch_type) if source_name else None
+    source = get_or_create_source(db, source_name, batch_type) if source_name else None
     source_id = source.id if source else None
 
     events = [

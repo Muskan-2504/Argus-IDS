@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.crud import user as user_crud
 from app.db.session import SessionLocal
 from app.detection.sync import sync_rules
-from app.models.enums import Role
+from app.models.enums import Role, SourceType
 from app.models.user import User
 
 
@@ -127,6 +127,26 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
     return 0 if result.all_ok else 1
 
 
+def _cmd_create_ingest_key(args: argparse.Namespace) -> int:
+    """Issue an agent key for a log source, creating the source if needed."""
+    from app.crud import ingest_key as key_crud
+    from app.crud import log_source as source_crud
+
+    db = SessionLocal()
+    try:
+        source = source_crud.get_or_create(db, args.source, SourceType(args.type))
+        key, plaintext = key_crud.create_key(db, source)
+    finally:
+        db.close()
+    # The key goes to stdout alone so it can be captured: KEY=$(argus create-ingest-key ...)
+    print(
+        f"Issued key {key.prefix} for source '{args.source}'. It won't be shown again.",
+        file=sys.stderr,
+    )
+    print(plaintext)
+    return 0
+
+
 def _cmd_init_db(_args: argparse.Namespace) -> int:
     """Create all tables directly (for SQLite / zero-setup local dev).
 
@@ -164,6 +184,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     sim.add_argument("--replay", action="store_true", help="Pause between scenarios (live demo).")
     sim.add_argument("--speed", type=float, default=1.0, help="Replay speed multiplier.")
     sim.set_defaults(func=_cmd_simulate)
+
+    key = sub.add_parser(
+        "create-ingest-key", help="Issue an ingest-agent API key for a log source."
+    )
+    key.add_argument("--source", required=True, help="Log source name (created if missing).")
+    key.add_argument(
+        "--type",
+        default="custom",
+        choices=[t.value for t in SourceType],
+        help="Type for a new source (ignored if it exists).",
+    )
+    key.set_defaults(func=_cmd_create_ingest_key)
 
     init = sub.add_parser("init-db", help="Create tables directly (SQLite/dev; prod uses alembic).")
     init.set_defaults(func=_cmd_init_db)

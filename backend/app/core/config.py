@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     rate_limit_storage_uri: str | None = None
     auth_rate_limit_per_ip: str = "20/minute"  # every login/register attempt
     login_rate_limit_per_user: str = "5/15 minutes"  # failed logins per username
+    agent_rate_limit_per_key: str = "120/minute"  # ingest-agent batches per key
 
     # Public demo: read-only login (POST /api/auth/demo), the attack simulator
     # on a schedule, a nightly data reset, and /maintenance/clear disabled.
