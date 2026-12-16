@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     geoip_db_path: str | None = None  # path to a MaxMind GeoLite2-City .mmdb
     geoip_use_ipapi: bool = False  # opt-in free, key-less geo via ip-api.com
 
+    # Brute-force protection on /api/auth (see app/core/ratelimit.py). Counters
+    # live in Redis; RATE_LIMIT_STORAGE_URI overrides REDIS_URL (e.g. memory://).
+    rate_limit_storage_uri: str | None = None
+    auth_rate_limit_per_ip: str = "20/minute"  # every login/register attempt
+    login_rate_limit_per_user: str = "5/15 minutes"  # failed logins per username
+
     # Bootstrap admin, created on container boot by `app.cli ensure-admin` if
     # all three are set and the username doesn't exist yet. Never overwritten.
     create_admin_username: str | None = None

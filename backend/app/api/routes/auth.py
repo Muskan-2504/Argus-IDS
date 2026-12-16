@@ -2,12 +2,13 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser
 from app.core.config import settings
+from app.core.ratelimit import Blocked, get_auth_limiter
 from app.core.security import create_access_token
 from app.crud import user as user_crud
 from app.db.session import get_db
@@ -19,9 +20,25 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 DbSession = Annotated[Session, Depends(get_db)]
 
 
+def _client_ip(request: Request) -> str:
+    # Behind the bundled nginx, uvicorn's --proxy-headers has already replaced
+    # this with the real client address from X-Forwarded-For.
+    return request.client.host if request.client else "unknown"
+
+
+def _too_many(blocked: Blocked) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=f"Too many attempts. Try again in {blocked.retry_after} seconds.",
+        headers={"Retry-After": str(blocked.retry_after)},
+    )
+
+
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-def register(payload: UserRegister, db: DbSession) -> UserRead:
+def register(payload: UserRegister, request: Request, db: DbSession) -> UserRead:
     """Self-service registration. New accounts always start as ``viewer``."""
+    if blocked := get_auth_limiter().check_attempt("register", _client_ip(request)):
+        raise _too_many(blocked)
     if user_crud.get_user_by_username(db, payload.username):
         raise HTTPException(status.HTTP_409_CONFLICT, "Username already taken.")
     if user_crud.get_user_by_email(db, payload.email):
@@ -36,10 +53,21 @@ def register(payload: UserRegister, db: DbSession) -> UserRead:
 
 
 @router.post("/login", response_model=Token)
-def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbSession) -> Token:
-    """Exchange username + password for a signed JWT (OAuth2 password flow)."""
+def login(
+    form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Request, db: DbSession
+) -> Token:
+    """Exchange username + password for a signed JWT (OAuth2 password flow).
+
+    Rate limited per client IP and per username (see ``app.core.ratelimit``);
+    over the limit the answer is 429 with ``Retry-After``, checked *before*
+    the password so a locked account can't be used to confirm a guess.
+    """
+    limiter = get_auth_limiter()
+    if blocked := limiter.check_attempt("login", _client_ip(request), form.username):
+        raise _too_many(blocked)
     user = user_crud.authenticate(db, form.username, form.password)
     if user is None:
+        limiter.record_failure(form.username)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password.",

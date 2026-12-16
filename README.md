@@ -15,7 +15,7 @@ Argus is a real-time intrusion-detection platform: it ingests real log data, run
 - **Real-time** — alerts stream to a React/TypeScript dashboard over a WebSocket the instant detection fires.
 - **Closes the analyst loop** — flag an alert a false positive and the engine suppresses that rule + source IP; a tuning report surfaces the noisiest rules.
 - **Attack simulator** — `python -m app.cli simulate` replays brute-force, SQLi, port-scan, and DoS traffic through the real pipeline (and doubles as an end-to-end detection check).
-- **Secure by default** — Argon2id hashing, JWT + RBAC, fully parameterized queries. **104 automated tests**, green CI on every push.
+- **Secure by default** — Argon2id hashing, JWT + RBAC, fully parameterized queries, Redis-backed login rate limiting. Automated tests and an end-to-end Docker smoke test run on every push.
 
 ---
 
@@ -152,6 +152,11 @@ Ingestion parses real log formats — Linux `auth.log`, nginx/Apache combined
 access logs, and Suricata EVE JSON — into normalized, indexed events.
 Passwords are Argon2id-hashed and every query is parameterized: the SQL
 injection and fake auth of the [original project](docs/legacy/) are gone.
+Login is rate limited in Redis — 20 attempts a minute per client IP, and 5
+failed attempts per username per 15 minutes, after which even the right
+password gets `429` + `Retry-After` until the window clears (tunable via
+`AUTH_RATE_LIMIT_PER_IP` / `LOGIN_RATE_LIMIT_PER_USER`). If Redis is down the
+limiter fails open and logs, rather than locking everyone out.
 
 ## Detection (M2)
 

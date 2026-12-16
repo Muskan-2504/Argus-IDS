@@ -11,6 +11,8 @@ import os
 # A 48-byte key keeps PyJWT from warning about a short HMAC secret.
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-pytest-only-0123456789abcdef")
 os.environ.setdefault("ENVIRONMENT", "test")
+# Keep auth rate-limit counters in process memory: no Redis needed for tests.
+os.environ.setdefault("RATE_LIMIT_STORAGE_URI", "memory://")
 
 from collections.abc import Callable, Iterator  # noqa: E402
 
@@ -22,11 +24,19 @@ from sqlalchemy.pool import StaticPool  # noqa: E402
 
 import app.models  # noqa: E402, F401  -- register every table on Base.metadata
 from app.api.deps import get_db  # noqa: E402
+from app.core.ratelimit import get_auth_limiter  # noqa: E402
 from app.crud import user as user_crud  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.enums import Role  # noqa: E402
 from app.models.user import User  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _reset_auth_rate_limits() -> Iterator[None]:
+    """Every test starts with fresh login/register budgets."""
+    get_auth_limiter().reset()
+    yield
 
 
 @pytest.fixture

@@ -70,10 +70,26 @@ if [ "$ALERTS" -lt 1 ]; then
     exit 1
 fi
 
+step "Login rate limiting (Redis-backed)"
+login_status() {
+    curl -s -o /dev/null -w '%{http_code}' -X POST "$API/api/auth/login" \
+        --data-urlencode "username=$1" --data-urlencode "password=$2"
+}
+for _ in 1 2 3 4 5; do
+    code="$(login_status smoke-victim wrong-password)"
+    [ "$code" = 401 ] || { echo "expected 401, got $code" >&2; exit 1; }
+done
+code="$(login_status smoke-victim wrong-password)"
+[ "$code" = 429 ] || { echo "expected 429 after 5 failures, got $code" >&2; exit 1; }
+echo "6th failed login for one username -> 429"
+
 step "Restarting the backend (boot steps must be idempotent)"
 compose restart backend
 compose up -d --wait --wait-timeout 120
 TOKEN="$(login)"
 echo "admin still logs in after restart"
+code="$(login_status smoke-victim wrong-password)"
+[ "$code" = 429 ] || { echo "lock lost on restart (got $code): not in Redis?" >&2; exit 1; }
+echo "username lock survived the restart (counters live in Redis)"
 
 step "Smoke test passed"
