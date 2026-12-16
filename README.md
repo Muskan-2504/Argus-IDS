@@ -276,7 +276,7 @@ argus-ids/
 ├── simulator/          attack-replay harness           (built at M6)
 ├── data/samples/       sample logs (auth / nginx / suricata)
 ├── docs/legacy/        the original college project, preserved
-└── .github/workflows/  CI (lint, type-check, migrate, test)
+└── .github/workflows/  CI (lint, type-check, migrate + drift check, test, Docker smoke)
 ```
 
 ## Roadmap

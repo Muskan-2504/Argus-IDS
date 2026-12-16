@@ -56,6 +56,11 @@ jobs:
       - name: Migrate (alembic upgrade head)
         run: alembic upgrade head
 
+      - name: Schema drift (alembic check)
+        # Fails if the models and the migrated schema disagree, i.e. a model
+        # change shipped without its migration.
+        run: alembic check
+
       - name: Tests (pytest)
         run: pytest
 
