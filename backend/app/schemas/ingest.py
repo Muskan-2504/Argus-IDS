@@ -25,6 +25,9 @@ class IngestResult(BaseModel):
     parsed: int  # lines successfully turned into events
     skipped: int  # lines the parser did not recognize
     alerts: int = 0  # alerts raised by detection on this batch
+    # Lines parsed per format. One entry for a single-format batch; several
+    # when auto-detection routed a mixed batch line by line.
+    formats: dict[SourceType, int] = Field(default_factory=dict)
 
 
 class AnalyzeRequest(BaseModel):
@@ -43,8 +46,9 @@ class AnalyzeRequest(BaseModel):
 class AnalyzeResult(BaseModel):
     """Outcome of an analyze call: parse stats plus the alerts this batch raised."""
 
-    detected_source_type: SourceType
+    detected_source_type: SourceType  # the most common format in the paste
     auto_detected: bool  # True when the format was sniffed rather than supplied
+    formats: dict[SourceType, int] = Field(default_factory=dict)  # lines parsed per format
     received: int  # non-blank lines submitted
     parsed: int  # lines successfully turned into events
     skipped: int  # lines the parser did not recognize

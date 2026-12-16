@@ -1,6 +1,6 @@
 import { useAnalyze } from '../analyze/useAnalyze'
 import { ApiError, api } from '../api/client'
-import type { AnalyzeResult } from '../api/types'
+import type { AnalyzeResult, SourceType } from '../api/types'
 import { SeverityBadge } from '../components/SeverityBadge'
 import { ANALYZABLE_FORMATS, SOURCE_TYPE_LABELS } from '../lib/labels'
 import { SAMPLE_LOGS } from '../lib/sampleLogs'
@@ -45,8 +45,9 @@ export function AnalyzePage() {
         <p className="mt-1 max-w-3xl text-sm text-slate-400">
           Paste log lines from your server and Argus scans them for intrusion attempts — SSH
           brute-force, SQL injection, port scans, and more. Works with any format: leave it on
-          auto-detect and Argus extracts the key fields (IPs, ports, paths, outcomes) even from logs
-          it has never seen.
+          auto-detect and Argus reads each line in its own format, so one paste can mix SSH, web
+          and Suricata logs (blank lines between them are fine). It extracts the key fields (IPs,
+          ports, paths, outcomes) even from logs it has never seen.
         </p>
       </div>
 
@@ -157,10 +158,22 @@ function Results({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-        <span className="rounded-full bg-slate-800 px-2 py-0.5 text-slate-300">
-          {result.auto_detected ? 'Detected: ' : ''}
-          {SOURCE_TYPE_LABELS[result.detected_source_type]}
-        </span>
+        {result.auto_detected && Object.keys(result.formats).length > 1 ? (
+          // A mixed paste: one chip per format, with how many lines it parsed.
+          <>
+            <span>Detected:</span>
+            {(Object.entries(result.formats) as [SourceType, number][]).map(([kind, n]) => (
+              <span key={kind} className="rounded-full bg-slate-800 px-2 py-0.5 text-slate-300">
+                {SOURCE_TYPE_LABELS[kind]} × {n}
+              </span>
+            ))}
+          </>
+        ) : (
+          <span className="rounded-full bg-slate-800 px-2 py-0.5 text-slate-300">
+            {result.auto_detected ? 'Detected: ' : ''}
+            {SOURCE_TYPE_LABELS[result.detected_source_type]}
+          </span>
+        )}
         <span>
           {result.parsed} of {result.received} lines parsed
         </span>

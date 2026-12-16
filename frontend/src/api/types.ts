@@ -92,8 +92,10 @@ export interface AnalyzeRequest {
 }
 
 export interface AnalyzeResult {
-  detected_source_type: SourceType
+  detected_source_type: SourceType // the most common format in the paste
   auto_detected: boolean
+  // Lines parsed per format; several entries when a paste mixes formats.
+  formats: Partial<Record<SourceType, number>>
   received: number
   parsed: number
   skipped: number
