@@ -3,7 +3,7 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
-    FORWARDED_ALLOW_IPS=127.0.0.1
+    PORT=8000
 
 WORKDIR /app
 
@@ -24,10 +24,11 @@ USER argus
 EXPOSE 8000
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"
+    CMD python -c "import os, urllib.request as u; u.urlopen('http://127.0.0.1:%s/api/health' % os.environ.get('PORT', '8000'), timeout=2)"
 
 # Boot: migrate -> sync rules -> ensure admin, then exec the CMD.
 ENTRYPOINT ["docker-entrypoint.sh"]
-# --proxy-headers trusts X-Forwarded-For only from FORWARDED_ALLOW_IPS, so the
-# real client IP reaches rate limiting when running behind a reverse proxy.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+# Binds $PORT (Render sets it; 8000 otherwise). Uvicorn's own proxy-header
+# handling is off: the app resolves the client IP itself from TRUSTED_PROXIES
+# (app/core/client_ip.py), taking the rightmost X-Forwarded-For entry.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port \"$PORT\" --no-proxy-headers"]

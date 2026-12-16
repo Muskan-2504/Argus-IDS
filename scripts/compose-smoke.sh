@@ -161,4 +161,14 @@ fi
 echo "invalid TRUSTED_PROXIES refuses to start"
 compose up -d --wait --wait-timeout 120 frontend  # back to the default
 
+step "Client IP: the API applies the same rule without nginx"
+# Straight to the API port (as on Render, where no nginx fronts it). The host
+# reaches it via the Docker bridge, which the API trusts in this compose file,
+# so it takes the rightmost entry and the forged leftmost one loses.
+curl -fsS -o /dev/null -H 'X-Forwarded-For: 6.6.6.6, 203.0.113.99' \
+    "http://localhost:${API_PORT:-8000}/api/health?probe=direct"
+sleep 1
+[ "$(seen_ip direct)" = 203.0.113.99 ] || { echo "API took the wrong hop: $(seen_ip direct)" >&2; exit 1; }
+echo "API saw 203.0.113.99 (rightmost), not the forged 6.6.6.6"
+
 step "Smoke test passed"

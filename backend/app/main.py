@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import __version__
 from app.api.router import api_router
 from app.core import log_redaction
+from app.core.client_ip import TrustedProxyMiddleware, parse_networks
 from app.core.config import settings
 
 # Before anything is served: never log the WebSocket's ?token= JWT.
@@ -56,6 +57,14 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
+)
+
+# Outermost, so everything downstream sees the resolved client IP.
+app.add_middleware(
+    TrustedProxyMiddleware,
+    trusted=parse_networks(settings.trusted_proxies),
+    header=settings.real_ip_header,
+    recursive=settings.real_ip_recursive,
 )
 
 app.include_router(api_router, prefix="/api")

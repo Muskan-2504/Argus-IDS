@@ -52,9 +52,10 @@ services:
       ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
       # Only needed if the dashboard is hosted on another origin (comma-separated).
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
-      # Trust X-Forwarded-For from the nginx container: the API port is not
-      # published beyond localhost, so only the proxy can reach it.
-      FORWARDED_ALLOW_IPS: "*"
+      # The API trusts X-Forwarded-For only from the Docker network, i.e. the
+      # nginx container, which always sends the one resolved client IP. (The
+      # frontend's TRUSTED_PROXIES is for a proxy in front of nginx.)
+      TRUSTED_PROXIES: ${API_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:

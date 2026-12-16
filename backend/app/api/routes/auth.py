@@ -24,8 +24,8 @@ DbSession = Annotated[Session, Depends(get_db)]
 
 
 def _client_ip(request: Request) -> str:
-    # Behind the bundled nginx, uvicorn's --proxy-headers has already replaced
-    # this with the real client address from X-Forwarded-For.
+    # TrustedProxyMiddleware has already resolved this to the real client
+    # address when the request came through a trusted proxy.
     return request.client.host if request.client else "unknown"
 
 

@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     geoip_db_path: str | None = None  # path to a MaxMind GeoLite2-City .mmdb
     geoip_use_ipapi: bool = False  # opt-in free, key-less geo via ip-api.com
 
+    # Reverse proxies allowed to report the client IP (see app/core/client_ip.py
+    # for the rules, identical to the nginx image's). Empty = trust nobody.
+    trusted_proxies: Annotated[list[str], NoDecode] = []
+    real_ip_header: str = Field(default="X-Forwarded-For", pattern=r"^[A-Za-z0-9-]+$")
+    real_ip_recursive: bool = False
+
     # Brute-force protection on /api/auth (see app/core/ratelimit.py). Counters
     # live in Redis; RATE_LIMIT_STORAGE_URI overrides REDIS_URL (e.g. memory://).
     rate_limit_storage_uri: str | None = None
@@ -59,6 +65,21 @@ class Settings(BaseSettings):
     create_admin_username: str | None = None
     create_admin_email: str | None = None
     create_admin_password: str | None = None
+
+    @field_validator("trusted_proxies", mode="before")
+    @classmethod
+    def _parse_proxies(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.replace(",", " ").split()
+        return value
+
+    @field_validator("trusted_proxies")
+    @classmethod
+    def _validate_proxies(cls, value: list[str]) -> list[str]:
+        from app.core.client_ip import parse_networks
+
+        parse_networks(value)  # ValueError on anything that isn't an IP/CIDR
+        return value
 
     @field_validator("cors_origins", mode="before")
     @classmethod

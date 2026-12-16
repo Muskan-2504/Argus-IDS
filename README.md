@@ -113,6 +113,14 @@ Render appends to `X-Forwarded-For` rather than replacing it, so keep
 `REAL_IP_RECURSIVE=off`; Caddy replaces it by default. Invalid values stop the
 container at boot. After deploying, check the API log shows real client IPs.
 
+The API applies **the same three settings itself**
+([`app/core/client_ip.py`](backend/app/core/client_ip.py)), for hosts where
+nothing but the platform's proxy sits in front of it, as on Render (see
+[`DEPLOY.md`](DEPLOY.md)). In the compose stack the API trusts only the Docker
+network, i.e. the nginx container (`API_TRUSTED_PROXIES`). Uvicorn's own
+`--proxy-headers` is off, because with every address trusted it would take
+the leftmost, client-controlled entry.
+
 Local backend dev (without Docker):
 
 ```bash
