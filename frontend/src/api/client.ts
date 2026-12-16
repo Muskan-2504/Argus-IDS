@@ -13,8 +13,8 @@ import type {
   Token,
   User,
 } from './types'
+import { apiUrl } from './config'
 
-const BASE = import.meta.env.VITE_API_URL ?? ''
 const TOKEN_KEY = 'argus_token'
 
 export const tokenStore = {
@@ -39,7 +39,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
 
-  const response = await fetch(`${BASE}${path}`, { ...options, headers })
+  const response = await fetch(apiUrl(path), { ...options, headers })
   if (!response.ok) {
     throw new ApiError(response.status, await errorDetail(response))
   }
@@ -69,7 +69,7 @@ function toQuery(filters: AlertFilters): string {
 export const api = {
   async login(username: string, password: string): Promise<Token> {
     const body = new URLSearchParams({ username, password })
-    const response = await fetch(`${BASE}/api/auth/login`, {
+    const response = await fetch(apiUrl('/api/auth/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body,

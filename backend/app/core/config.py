@@ -1,9 +1,12 @@
 """Application configuration, loaded from environment / `.env`."""
 
+import json
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Resolve .env by absolute path (backend/.env) so it is found no matter which
 # directory the process is launched from — otherwise a stray CWD silently falls
@@ -28,7 +31,10 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
 
     # CORS
-    cors_origins: list[str] = ["http://localhost:5173"]
+    # Browser origins allowed to call the API. Accepts a JSON list or a
+    # comma-separated string. Only needed when the dashboard is served from a
+    # different origin than the API (the bundled nginx proxies same-origin).
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
 
     # Optional enrichment integrations (all graceful — null when unconfigured)
     abuseipdb_api_key: str | None = None
@@ -40,6 +46,16 @@ class Settings(BaseSettings):
     create_admin_username: str | None = None
     create_admin_email: str | None = None
     create_admin_password: str | None = None
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            text = value.strip()
+            if text.startswith("["):
+                return json.loads(text)
+            return [o.strip().rstrip("/") for o in text.split(",") if o.strip()]
+        return value
 
 
 @lru_cache

@@ -25,6 +25,19 @@ npm run dev      # http://localhost:5173  (proxies /api to http://localhost:8000
 Run the backend (`uvicorn app.main:app --reload`) alongside it, then sign in
 with the admin you created via `python -m app.cli create-admin`.
 
+## Production
+
+`docker compose up` (from the repo root) builds this into an nginx image that
+serves the static bundle on port 8080 and reverse-proxies `/api`, including
+the alert WebSocket, to the backend: the browser only ever talks to one
+origin, so no CORS setup is needed.
+
+To host the dashboard apart from the API, set `VITE_API_URL` at build time
+(`docker build --build-arg VITE_API_URL=https://api.example.com .`). REST
+calls go to that origin and the WebSocket to its `ws://`/`wss://` twin; add
+the dashboard's origin to the backend's `CORS_ORIGINS`. URL handling lives in
+[`src/api/config.ts`](src/api/config.ts).
+
 ## Scripts
 
 | Command | What it does |
@@ -38,7 +51,7 @@ with the admin you created via `python -m app.cli create-admin`.
 
 ```
 src/
-├── api/         typed client + domain types (mirrors backend schemas)
+├── api/         typed client, domain types, API/WebSocket URL config
 ├── auth/        AuthProvider, context, useAuth hook
 ├── components/  Header, LoginForm, AlertTable, AlertFilters, StatCards, charts, badges
 ├── lib/         formatting + label helpers

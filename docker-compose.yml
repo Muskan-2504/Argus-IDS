@@ -1,6 +1,9 @@
-# `docker compose up` brings up the full stack. The backend migrates the
-# schema, loads detection rules and (if CREATE_ADMIN_* are set) creates the
-# first admin on boot. Values come from the shell or a root `.env` file.
+# `docker compose up` brings up the full stack; open http://localhost:8080.
+# The frontend's nginx serves the dashboard and proxies /api (REST and the
+# alert WebSocket) to the backend. The backend migrates the schema, loads the
+# detection rules and (if CREATE_ADMIN_* are set) creates the first admin on
+# boot. Values come from the shell or a root `.env` file. Only the dashboard
+# is published publicly; the API, Postgres and Redis bind to localhost.
 services:
   db:
     image: postgres:16-alpine
@@ -9,7 +12,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-argus}
       POSTGRES_DB: argus
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -21,7 +24,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -40,12 +43,28 @@ services:
       CREATE_ADMIN_PASSWORD: ${CREATE_ADMIN_PASSWORD:-}
       GEOIP_USE_IPAPI: ${GEOIP_USE_IPAPI:-false}
       ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
+      # Only needed if the dashboard is hosted on another origin (comma-separated).
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      # Trust X-Forwarded-For from the nginx container: the API port is not
+      # published beyond localhost, so only the proxy can reach it.
+      FORWARDED_ALLOW_IPS: "*"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
       db:
         condition: service_healthy
       redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-}
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    depends_on:
+      backend:
         condition: service_healthy
 
 volumes:

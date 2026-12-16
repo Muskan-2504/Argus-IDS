@@ -3,12 +3,14 @@
 #   CREATE_ADMIN_USERNAME=admin CREATE_ADMIN_EMAIL=admin@argus.local \
 #   CREATE_ADMIN_PASSWORD=smoke-test-password scripts/compose-smoke.sh
 #
-# Builds the images, boots the stack, logs in as the bootstrap admin, replays
-# the attack simulator inside the backend container, and checks the API saw
-# the alerts. Then restarts the backend to prove the boot steps are idempotent.
+# Builds the images, boots the stack, and drives it through the frontend's
+# nginx exactly as a browser would: serves the dashboard, logs in as the
+# bootstrap admin, opens the live-alert WebSocket through the proxy, replays
+# the attack simulator inside the backend container, and checks the alerts
+# arrive over REST. Then restarts the backend to prove boot is idempotent.
 set -euo pipefail
 
-API="${API_URL:-http://localhost:8000}"
+API="${API_URL:-http://localhost:${FRONTEND_PORT:-8080}}"
 : "${CREATE_ADMIN_USERNAME:?set CREATE_ADMIN_USERNAME}"
 : "${CREATE_ADMIN_PASSWORD:?set CREATE_ADMIN_PASSWORD}"
 
@@ -19,7 +21,12 @@ step() { printf '\n==> %s\n' "$*"; }
 step "Building and starting the stack"
 compose up -d --build --wait --wait-timeout 300
 
-step "Health check"
+step "Dashboard is served"
+curl -fsS "$API/" | grep -q '<div id="root">'
+curl -fsS "$API/some/client/route" | grep -q '<div id="root">'  # SPA fallback
+echo "index.html served (incl. SPA fallback)"
+
+step "Health check through the proxy"
 curl -fsS "$API/api/health"
 echo
 
@@ -33,6 +40,23 @@ login() {
 step "Logging in as the bootstrap admin"
 TOKEN="$(login)"
 echo "got a token (${#TOKEN} chars)"
+
+step "Opening the live-alert WebSocket through nginx"
+# Runs in the backend container, which has the websockets library, and
+# connects to the frontend service so the proxy's Upgrade handling is tested.
+compose exec -T -e TOKEN="$TOKEN" backend python - <<'PY'
+import asyncio, json, os
+import websockets
+
+async def main() -> None:
+    url = f"ws://frontend:8080/api/ws/alerts?token={os.environ['TOKEN']}"
+    async with websockets.connect(url) as ws:
+        frame = json.loads(await asyncio.wait_for(ws.recv(), timeout=10))
+        assert frame == {"type": "ready"}, frame
+    print("websocket upgraded through nginx and sent 'ready'")
+
+asyncio.run(main())
+PY
 
 step "Running the attack simulator inside the backend container"
 compose exec -T backend python -m app.cli simulate

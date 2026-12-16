@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { tokenStore } from './client'
+import { wsUrl } from './config'
 import type { Alert } from './types'
 
 interface Envelope {
@@ -22,11 +23,7 @@ export function useAlertStream(onAlert: (alert: Alert) => void): boolean {
     const token = tokenStore.get()
     if (!token) return
 
-    const base = import.meta.env.VITE_API_URL ?? ''
-    const origin = base || window.location.origin
-    const url = `${origin.replace(/^http/, 'ws')}/api/ws/alerts?token=${encodeURIComponent(token)}`
-
-    const socket = new WebSocket(url)
+    const socket = new WebSocket(`${wsUrl('/api/ws/alerts')}?token=${encodeURIComponent(token)}`)
     socket.onmessage = (event) => {
       const message = JSON.parse(event.data) as Envelope
       if (message.type === 'ready') setConnected(true)

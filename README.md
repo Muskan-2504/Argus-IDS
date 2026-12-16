@@ -74,9 +74,8 @@ flowchart LR
 cp .env.example .env          # set SECRET_KEY and the CREATE_ADMIN_* values
 docker compose up --build
 
-# API:        http://localhost:8000
-# Swagger UI: http://localhost:8000/docs
-# Health:     http://localhost:8000/api/health
+# Dashboard:  http://localhost:8080   (nginx; proxies /api + the WebSocket)
+# Swagger UI: http://localhost:8000/docs   (API, bound to localhost only)
 ```
 
 On boot the backend container applies migrations (`alembic upgrade head`),
@@ -89,6 +88,13 @@ docker compose exec backend python -m app.cli simulate
 ```
 
 CI runs the same thing end to end in [`scripts/compose-smoke.sh`](scripts/compose-smoke.sh).
+
+**Hosting the dashboard and API separately?** The dashboard calls the API on
+its own origin by default. To point it elsewhere, build it with
+`VITE_API_URL=https://api.example.com` (the WebSocket URL is derived from it,
+`wss://` over https) and set the backend's `CORS_ORIGINS` to the dashboard's
+origin (comma-separated or a JSON list). Host ports are configurable with
+`FRONTEND_PORT`, `API_PORT`, `POSTGRES_PORT` and `REDIS_PORT`.
 
 Local backend dev (without Docker):
 
