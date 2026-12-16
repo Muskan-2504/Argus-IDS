@@ -46,7 +46,7 @@ flowchart LR
     end
     subgraph Dashboard["Dashboard (React / TS)"]
       F1[Live alert feed]
-      F2[Time-series + D3 map]
+      F2[Time-series charts]
       F3[Triage: ack / resolve / FP]
     end
     Sources --> I
@@ -65,7 +65,7 @@ flowchart LR
 | ML / stats | scikit-learn (Isolation Forest), sliding-window + z-score |
 | Detection content | Sigma-style YAML rules, MITRE ATT&CK mapping |
 | Enrichment | MaxMind GeoLite2, AbuseIPDB |
-| Frontend | React, TypeScript, Vite, Tailwind, Chart.js + D3 |
+| Frontend | React, TypeScript, Vite, Tailwind, Chart.js |
 | Quality / DevOps | pytest, ruff, mypy, Docker, GitHub Actions |
 
 ## Quickstart
@@ -167,10 +167,9 @@ resolved / false-positive* — via the triage endpoint.
   set `GEOIP_USE_IPAPI=true` (free, key-less) or point `GEOIP_DB_PATH` at a
   MaxMind GeoLite2 file for geo, and `ABUSEIPDB_API_KEY` for reputation —
   fields simply stay null when unconfigured.
-- **Attack map** — a D3 (Natural Earth) world map plots alert origins by their
-  geolocated coordinates, sized by volume and colored by severity. *(Component
-  retained in the codebase; currently toggled off on the dashboard in favor of
-  the MITRE-coverage and tuning panels.)*
+- **Attack map (removed)** — a D3 world map of alert origins shipped in M4 and
+  was removed in M6 in favor of the MITRE-coverage and tuning panels. Geo
+  fields are still stored on each enrichment record.
 
 ## Intelligence — anomaly detection & MITRE (M5)
 
@@ -236,7 +235,7 @@ argus-ids/
 - [x] **M1 — Secure core:** ingest API + parsers, Argon2 auth + RBAC, parameterized everything, migration
 - [x] **M2 — Rule engine:** Sigma-style YAML rules (DoS / brute-force / port-scan / SQLi), MITRE mapping, persisted alerts + triage
 - [x] **M3 — Dashboard:** React + TS UI — login, stat cards, severity/timeline charts, filterable alert table, inline triage
-- [x] **M4 — Real-time + enrichment:** WebSocket live feed, GeoIP / AbuseIPDB enrichment, D3 world attack map
+- [x] **M4 — Real-time + enrichment:** WebSocket live feed, GeoIP / AbuseIPDB enrichment (D3 attack map later removed in M6)
 - [x] **M5 — Intelligence:** statistical + ML anomaly detection, MITRE ATT&CK catalog + coverage, risk scoring, any-format log analysis
 - [x] **M6 — Demo & tuning:** attack-replay simulator, false-positive tuning loop, demo guide
 
