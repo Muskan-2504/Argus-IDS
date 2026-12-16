@@ -28,7 +28,8 @@ def suppressed_pairs(db: Session) -> set[tuple[int, str]]:
             Alert.source_ip.is_not(None),
         )
     ).all()
-    return {(rule_id, ip) for rule_id, ip in rows}
+    # The SQL already drops NULLs; the check narrows the Optional column types.
+    return {(rule_id, ip) for rule_id, ip in rows if rule_id is not None and ip is not None}
 
 
 def _counts_by_rule(db: Session, *, only_false_positive: bool = False) -> dict[int, int]:

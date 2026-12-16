@@ -52,7 +52,6 @@ jobs:
 
       - name: Type check (mypy)
         run: mypy app
-        continue-on-error: true
 
       - name: Migrate (alembic upgrade head)
         run: alembic upgrade head
