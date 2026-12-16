@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     geoip_db_path: str | None = None  # path to a MaxMind GeoLite2-City .mmdb
     geoip_use_ipapi: bool = False  # opt-in free, key-less geo via ip-api.com
 
+    # Bootstrap admin, created on container boot by `app.cli ensure-admin` if
+    # all three are set and the username doesn't exist yet. Never overwritten.
+    create_admin_username: str | None = None
+    create_admin_email: str | None = None
+    create_admin_password: str | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:

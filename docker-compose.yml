@@ -1,9 +1,12 @@
+# `docker compose up` brings up the full stack. The backend migrates the
+# schema, loads detection rules and (if CREATE_ADMIN_* are set) creates the
+# first admin on boot. Values come from the shell or a root `.env` file.
 services:
   db:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: argus
-      POSTGRES_PASSWORD: argus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-argus}
       POSTGRES_DB: argus
     ports:
       - "5432:5432"
@@ -19,21 +22,31 @@ services:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   backend:
     build: ./backend
     environment:
-      DATABASE_URL: postgresql+psycopg://argus:argus@db:5432/argus
+      DATABASE_URL: postgresql+psycopg://argus:${POSTGRES_PASSWORD:-argus}@db:5432/argus
       REDIS_URL: redis://redis:6379/0
-      SECRET_KEY: dev-secret-change-me
-      ENVIRONMENT: development
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-me-0123456789abcdef0123456789}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      CREATE_ADMIN_USERNAME: ${CREATE_ADMIN_USERNAME:-}
+      CREATE_ADMIN_EMAIL: ${CREATE_ADMIN_EMAIL:-}
+      CREATE_ADMIN_PASSWORD: ${CREATE_ADMIN_PASSWORD:-}
+      GEOIP_USE_IPAPI: ${GEOIP_USE_IPAPI:-false}
+      ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   pgdata:

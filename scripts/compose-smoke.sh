@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# End-to-end smoke test of the Docker stack, run by CI and runnable locally:
+#   CREATE_ADMIN_USERNAME=admin CREATE_ADMIN_EMAIL=admin@argus.local \
+#   CREATE_ADMIN_PASSWORD=smoke-test-password scripts/compose-smoke.sh
+#
+# Builds the images, boots the stack, logs in as the bootstrap admin, replays
+# the attack simulator inside the backend container, and checks the API saw
+# the alerts. Then restarts the backend to prove the boot steps are idempotent.
+set -euo pipefail
+
+API="${API_URL:-http://localhost:8000}"
+: "${CREATE_ADMIN_USERNAME:?set CREATE_ADMIN_USERNAME}"
+: "${CREATE_ADMIN_PASSWORD:?set CREATE_ADMIN_PASSWORD}"
+
+compose() { docker compose "$@"; }
+
+step() { printf '\n==> %s\n' "$*"; }
+
+step "Building and starting the stack"
+compose up -d --build --wait --wait-timeout 300
+
+step "Health check"
+curl -fsS "$API/api/health"
+echo
+
+login() {
+    curl -fsS -X POST "$API/api/auth/login" \
+        --data-urlencode "username=$CREATE_ADMIN_USERNAME" \
+        --data-urlencode "password=$CREATE_ADMIN_PASSWORD" |
+        python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])'
+}
+
+step "Logging in as the bootstrap admin"
+TOKEN="$(login)"
+echo "got a token (${#TOKEN} chars)"
+
+step "Running the attack simulator inside the backend container"
+compose exec -T backend python -m app.cli simulate
+
+step "Checking the API reports the simulated alerts"
+ALERTS="$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/api/alerts?limit=500" |
+    python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')"
+echo "alerts visible through the API: $ALERTS"
+if [ "$ALERTS" -lt 1 ]; then
+    echo "expected at least one alert" >&2
+    exit 1
+fi
+
+step "Restarting the backend (boot steps must be idempotent)"
+compose restart backend
+compose up -d --wait --wait-timeout 120
+TOKEN="$(login)"
+echo "admin still logs in after restart"
+
+step "Smoke test passed"

@@ -71,14 +71,24 @@ flowchart LR
 ## Quickstart
 
 ```bash
-# 1. Bring up Postgres + Redis + the API
-cp .env.example .env
+cp .env.example .env          # set SECRET_KEY and the CREATE_ADMIN_* values
 docker compose up --build
 
 # API:        http://localhost:8000
 # Swagger UI: http://localhost:8000/docs
 # Health:     http://localhost:8000/api/health
 ```
+
+On boot the backend container applies migrations (`alembic upgrade head`),
+syncs the detection rules, and creates the admin from `CREATE_ADMIN_*` if that
+username doesn't exist yet. Every step is idempotent, so restarts are safe. To
+fill the dashboard, replay an attack playbook inside the running stack:
+
+```bash
+docker compose exec backend python -m app.cli simulate
+```
+
+CI runs the same thing end to end in [`scripts/compose-smoke.sh`](scripts/compose-smoke.sh).
 
 Local backend dev (without Docker):
 
@@ -94,7 +104,7 @@ python -m app.cli create-admin \                      # seed the first admin
 
 uvicorn app.main:app --reload
 python -m app.cli simulate                             # (optional) replay a full attack playbook
-pytest -q                                              # 104 tests
+pytest -q
 ```
 
 > Zero-setup local dev defaults to a bundled **SQLite** database — set

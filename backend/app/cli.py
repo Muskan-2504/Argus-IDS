@@ -30,6 +30,53 @@ def create_admin_user(db: Session, *, username: str, email: str, password: str) 
     )
 
 
+def ensure_admin_user(
+    db: Session, *, username: str | None, email: str | None, password: str | None
+) -> tuple[str, User | None]:
+    """Idempotently create the bootstrap admin from configuration.
+
+    Returns ``(outcome, user)`` where outcome is ``"skipped"`` (not configured),
+    ``"exists"`` (username already present — left untouched, password included)
+    or ``"created"``. Raises ``ValueError`` on partial config or an email clash.
+    """
+    provided = [v for v in (username, email, password) if v]
+    if not provided:
+        return "skipped", None
+    if len(provided) != 3 or username is None or email is None or password is None:
+        raise ValueError(
+            "Set all of CREATE_ADMIN_USERNAME, CREATE_ADMIN_EMAIL and CREATE_ADMIN_PASSWORD."
+        )
+    existing = user_crud.get_user_by_username(db, username)
+    if existing is not None:
+        return "exists", existing
+    if user_crud.get_user_by_email(db, email):
+        raise ValueError(f"Email '{email}' already belongs to another user.")
+    return "created", create_admin_user(db, username=username, email=email, password=password)
+
+
+def _cmd_ensure_admin(_args: argparse.Namespace) -> int:
+    from app.core.config import settings
+
+    db = SessionLocal()
+    try:
+        outcome, user = ensure_admin_user(
+            db,
+            username=settings.create_admin_username,
+            email=settings.create_admin_email,
+            password=settings.create_admin_password,
+        )
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+    if outcome == "skipped":
+        print("No CREATE_ADMIN_* settings; skipping admin bootstrap.")
+    elif user is not None:
+        print(f"Admin '{user.username}' {outcome} (id={user.id}).")
+    return 0
+
+
 def _cmd_create_admin(args: argparse.Namespace) -> int:
     db = SessionLocal()
     try:
@@ -104,6 +151,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     create.add_argument("--email", required=True)
     create.add_argument("--password", required=True)
     create.set_defaults(func=_cmd_create_admin)
+
+    ensure = sub.add_parser(
+        "ensure-admin", help="Create the admin from CREATE_ADMIN_* settings if missing."
+    )
+    ensure.set_defaults(func=_cmd_ensure_admin)
 
     sync = sub.add_parser("sync-rules", help="Load YAML detection rules into the database.")
     sync.set_defaults(func=_cmd_sync_rules)

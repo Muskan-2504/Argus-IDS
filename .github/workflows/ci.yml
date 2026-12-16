@@ -83,3 +83,28 @@ jobs:
 
       - name: Build (tsc + vite)
         run: npm run build
+
+  compose-smoke:
+    # Builds the real images, boots the stack with docker compose, and replays
+    # the attack simulator inside it: an end-to-end check of the deployable
+    # system, including the boot-time migrations and admin bootstrap.
+    runs-on: ubuntu-latest
+    env:
+      CREATE_ADMIN_USERNAME: admin
+      CREATE_ADMIN_EMAIL: admin@argus.local
+      CREATE_ADMIN_PASSWORD: ci-smoke-test-password
+      SECRET_KEY: ci-compose-secret-key-not-used-in-production-0123456789
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Smoke test (build, boot, simulate)
+        run: scripts/compose-smoke.sh
+
+      - name: Container logs
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
