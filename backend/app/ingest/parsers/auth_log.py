@@ -6,16 +6,18 @@ Recognizes the three lines that matter for brute-force detection::
     Failed password for root from 203.0.113.5 port 54322 ssh2
     Accepted password for alice from 10.0.0.5 port 53210 ssh2
 
-The classic syslog timestamp carries no year, so an optional reference year may
-be supplied (defaulting to the current year) to build a full datetime.
+The classic syslog timestamp carries no year. It is inferred (see
+``syslog_time``): the current year, or last year for a line that would
+otherwise be in the future. A fixed ``year`` may be pinned instead.
 """
 
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import datetime
 
 from app.ingest.parsers.base import LogParser, ParsedEvent
+from app.ingest.parsers.syslog_time import syslog_timestamp
 from app.models.enums import SourceType
 
 # "Jan 10 13:55:36 host sshd[1234]: <message>"
@@ -31,14 +33,12 @@ _INVALID = re.compile(r"^Invalid user (?P<user>\S+) from (?P<ip>\S+)")
 class AuthLogParser(LogParser):
     source_type = SourceType.auth_log
 
-    def __init__(self, year: int | None = None) -> None:
-        self._year = year if year is not None else datetime.now(UTC).year
+    def __init__(self, year: int | None = None, now: datetime | None = None) -> None:
+        self._year = year
+        self._now = now  # reference time for year inference (default: now)
 
     def _timestamp(self, raw_ts: str) -> datetime:
-        # Collapse the variable whitespace in "Jan  1" before strptime.
-        compact = re.sub(r"\s+", " ", raw_ts.strip())
-        naive = datetime.strptime(f"{self._year} {compact}", "%Y %b %d %H:%M:%S")
-        return naive.replace(tzinfo=UTC)
+        return syslog_timestamp(raw_ts, year=self._year, now=self._now)
 
     def parse_line(self, line: str) -> ParsedEvent | None:
         match = _LINE.match(line)

@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.ingest.parsers.base import LogParser, ParsedEvent, parse_iso8601
+from app.ingest.parsers.syslog_time import syslog_timestamp
 from app.models.enums import SourceType
 
 # Canonical field <- the leaf key names (lowercased, '-'/' ' -> '_') that carry
@@ -170,10 +171,8 @@ def _extract_ts(line: str) -> datetime | None:
         except ValueError:
             pass
     if syslog := _SYSLOG_TS.search(line):
-        compact = re.sub(r"\s+", " ", syslog.group(1))
         try:
-            year = datetime.now(UTC).year
-            return datetime.strptime(f"{year} {compact}", "%Y %b %d %H:%M:%S").replace(tzinfo=UTC)
+            return syslog_timestamp(syslog.group(1))
         except ValueError:
             pass
     return None
