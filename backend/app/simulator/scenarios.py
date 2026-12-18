@@ -78,11 +78,17 @@ def http_dos_lines(attacker_ip: str, base: datetime, count: int = 120) -> list[s
     ]
 
 
-def benign_lines(ips: list[str], base: datetime) -> list[str]:
-    """Ordinary web traffic that should raise nothing (baseline noise)."""
-    paths = ("/", "/about", "/pricing", "/docs", "/contact")
-    return [
-        f"{ip} - - [{_ncsa_ts(base + timedelta(seconds=3 * i))}] "
-        f'"GET {paths[i % len(paths)]} HTTP/1.1" 200 2048 "-" "Mozilla/5.0"'
-        for i, ip in enumerate(ips)
-    ]
+def benign_lines(ips: list[str], base: datetime, per_ip: int = 3) -> list[str]:
+    """Ordinary browsing that should raise nothing: a few page views per
+    visitor. It is also the peer baseline the anomaly detectors compare
+    attackers against, so it needs a crowd of distinct IPs."""
+    paths = ("/", "/about", "/pricing", "/docs", "/contact", "/blog")
+    lines = []
+    for n, ip in enumerate(ips):
+        for k in range(per_ip):
+            i = n * per_ip + k
+            lines.append(
+                f"{ip} - - [{_ncsa_ts(base + timedelta(seconds=3 * i))}] "
+                f'"GET {paths[(n + k) % len(paths)]} HTTP/1.1" 200 2048 "-" "Mozilla/5.0"'
+            )
+    return lines

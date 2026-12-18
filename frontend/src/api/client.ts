@@ -106,6 +106,10 @@ export const api = {
   clearData: (): Promise<ClearResult> =>
     request<ClearResult>('/api/maintenance/clear', { method: 'POST' }),
 
+  /** Statistical + ML anomaly detectors over the latest window; returns new alerts. */
+  anomalyScan: (): Promise<Alert[]> =>
+    request<Alert[]>('/api/detection/anomaly-scan', { method: 'POST' }),
+
   mitreCoverage: (): Promise<MitreCoverage[]> =>
     request<MitreCoverage[]>('/api/detection/mitre-coverage'),
 

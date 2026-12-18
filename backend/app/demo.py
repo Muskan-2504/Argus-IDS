@@ -184,16 +184,27 @@ def _redis_claim(url: str) -> Claim:
     return claim
 
 
-def _simulate() -> None:
+def simulate_and_scan(db: Session, *, now: datetime, rng: random.Random) -> tuple[int, int, int]:
+    """One scheduled demo round: replay the attack playbook, then run the
+    anomaly scan over it, so statistical and ML alerts show up alongside the
+    rule alerts. Returns (events, rule alerts, anomaly alerts)."""
+    from app.detection.engine import run_anomaly_scan
     from app.simulator.runner import build_scenarios, run_simulation
 
+    result = run_simulation(db, build_scenarios(base=now, rng=rng))
+    anomalies = run_anomaly_scan(db)
+    return result.total_events, result.total_alerts, len(anomalies)
+
+
+def _simulate() -> None:
     db = SessionLocal()
     try:
-        scenarios = build_scenarios(base=datetime.now(UTC), rng=random.Random())
-        result = run_simulation(db, scenarios)
+        now, rng = datetime.now(UTC), random.Random()
+        events, alerts, anomalies = simulate_and_scan(db, now=now, rng=rng)
     finally:
         db.close()
-    logger.info("demo: simulated %d events, %d alerts", result.total_events, result.total_alerts)
+    logger.info("demo: simulated %d events, %d alerts", events, alerts)
+    logger.info("demo: anomaly scan raised %d alerts", anomalies)
 
 
 def _reset() -> None:

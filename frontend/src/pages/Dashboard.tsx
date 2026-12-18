@@ -42,7 +42,8 @@ export function Dashboard() {
   const [filters, setFilters] = useState<Filters>({})
   const [error, setError] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
-  const [busy, setBusy] = useState<'sample' | 'clear' | null>(null)
+  const [busy, setBusy] = useState<'sample' | 'clear' | 'scan' | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const hasFilters = Boolean(filters.severity || filters.status || filters.source_ip)
   const hasFiltersRef = useRef(hasFilters)
@@ -102,6 +103,25 @@ export function Dashboard() {
     }
   }, [load])
 
+  const scanAnomalies = useCallback(async () => {
+    setBusy('scan')
+    setError(null)
+    setNotice(null)
+    try {
+      const found = await api.anomalyScan()
+      setNotice(
+        found.length === 0
+          ? 'Anomaly scan found nothing new in the latest 5 minutes of events.'
+          : `Anomaly scan raised ${found.length} new alert${found.length === 1 ? '' : 's'}.`,
+      )
+      await load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Anomaly scan failed.')
+    } finally {
+      setBusy(null)
+    }
+  }, [load])
+
   const clearAll = useCallback(async () => {
     if (!window.confirm('Delete all events and alerts? This cannot be undone.')) return
     setBusy('clear')
@@ -147,6 +167,16 @@ export function Dashboard() {
               {busy === 'sample' ? 'Loading…' : 'Load sample data'}
             </button>
           )}
+          {canTriage && !isEmpty && (
+            <button
+              onClick={scanAnomalies}
+              disabled={busy !== null}
+              title="Run the statistical (z-score) and ML (Isolation Forest) detectors over the latest 5 minutes of events"
+              className="rounded-md border border-slate-700 px-3 py-1 text-xs text-slate-300 transition hover:bg-slate-800 disabled:opacity-40"
+            >
+              {busy === 'scan' ? 'Scanning…' : 'Run anomaly scan'}
+            </button>
+          )}
           {isAdmin && !demoMode && (
             <button
               onClick={clearAll}
@@ -171,6 +201,9 @@ export function Dashboard() {
       </div>
 
       {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-400">{error}</p>}
+      {notice && (
+        <p className="rounded-lg bg-sky-500/10 px-3 py-2 text-sm text-sky-300">{notice}</p>
+      )}
 
       {isEmpty ? (
         <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-12 text-center">

@@ -40,3 +40,32 @@ def test_build_scenarios_uses_distinct_attacker_ips() -> None:
     scenarios = build_scenarios(base=BASE, rng=random.Random(0))
     names = {s.name for s in scenarios}
     assert {"brute_force", "sqli", "port_scan", "http_dos", "benign"} <= names
+
+
+def test_actors_have_distinct_ips_and_enough_benign_peers() -> None:
+    from app.simulator.runner import BENIGN_IPS
+
+    scenarios = build_scenarios(base=BASE, rng=random.Random(3))
+    by_name = {s.name: s for s in scenarios}
+    benign = {line.split()[0] for line in by_name["benign"].lines}
+    assert len(benign) == BENIGN_IPS >= 8
+    attackers = {line.split()[0] for line in by_name["sqli"].lines + by_name["http_dos"].lines}
+    assert not benign & attackers
+
+
+def test_demo_round_raises_anomaly_alerts(db_session: Session) -> None:
+    from sqlalchemy import select
+
+    from app.demo import simulate_and_scan
+    from app.models.alert import Alert
+    from app.models.rule import DetectionRule
+
+    sync_rules(db_session)
+    events, alerts, anomalies = simulate_and_scan(db_session, now=BASE, rng=random.Random(0))
+    assert events > 0 and alerts >= 4 and anomalies >= 1
+
+    keys = set(
+        db_session.scalars(select(DetectionRule.key).join(Alert, Alert.rule_id == DetectionRule.id))
+    )
+    assert {"rate_anomaly", "ml_outlier"} <= keys  # 14 IPs: both detectors run
+    assert {"brute_force_ssh", "sqli_probe"} <= keys

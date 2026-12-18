@@ -55,26 +55,26 @@ class SimulationResult:
         return all(s.ok for s in self.scenarios)
 
 
-def _ip(rng: random.Random) -> str:
-    # RFC 5737 documentation range; a random host so repeated runs don't dedupe.
-    return f"198.51.100.{rng.randint(2, 250)}"
+# The Isolation Forest needs at least 8 IPs (``ml_anomalies(min_samples=8)``);
+# 10 benign visitors plus the 4 attackers give it, and the z-score, a baseline.
+BENIGN_IPS = 10
+
+
+def _ips(rng: random.Random, n: int) -> list[str]:
+    # RFC 5737 documentation range; random hosts so repeated runs don't dedupe,
+    # drawn without replacement so no two actors share an address.
+    return [f"198.51.100.{host}" for host in rng.sample(range(2, 251), n)]
 
 
 def build_scenarios(*, base: datetime, rng: random.Random) -> list[Scenario]:
     """The default attack playbook: one of each rule plus a benign baseline."""
+    brute, sqli, scan, dos, *benign = _ips(rng, 4 + BENIGN_IPS)
     return [
-        Scenario(
-            "brute_force", SourceType.auth_log, scenarios.brute_force_lines(_ip(rng), base), 1
-        ),
-        Scenario("sqli", SourceType.nginx, scenarios.sqli_lines(_ip(rng), base), 1),
-        Scenario("port_scan", SourceType.suricata, scenarios.port_scan_lines(_ip(rng), base), 1),
-        Scenario("http_dos", SourceType.nginx, scenarios.http_dos_lines(_ip(rng), base), 1),
-        Scenario(
-            "benign",
-            SourceType.nginx,
-            scenarios.benign_lines([_ip(rng) for _ in range(5)], base),
-            0,
-        ),
+        Scenario("brute_force", SourceType.auth_log, scenarios.brute_force_lines(brute, base), 1),
+        Scenario("sqli", SourceType.nginx, scenarios.sqli_lines(sqli, base), 1),
+        Scenario("port_scan", SourceType.suricata, scenarios.port_scan_lines(scan, base), 1),
+        Scenario("http_dos", SourceType.nginx, scenarios.http_dos_lines(dos, base), 1),
+        Scenario("benign", SourceType.nginx, scenarios.benign_lines(benign, base), 0),
     ]
 
 

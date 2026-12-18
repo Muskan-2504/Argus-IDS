@@ -186,6 +186,7 @@ compose exec -T db psql -U argus -qtA -c \
     "UPDATE system_state SET value = to_char((now() - interval '2 days') AT TIME ZONE 'UTC',
      'YYYY-MM-DD\"T\"HH24:MI:SS\"+00:00\"') WHERE key = 'demo.last_reset'"
 resets_before="$(count_in_backend_logs 'demo: reset cleared')"
+scans_before="$(count_in_backend_logs 'demo: anomaly scan raised')"
 compose restart backend >/dev/null 2>&1
 DEMO_MODE=true compose up -d --wait --wait-timeout 120 backend  # keep demo mode
 for _ in $(seq 1 30); do
@@ -195,6 +196,24 @@ done
 [ "$(count_in_backend_logs 'demo: reset cleared')" -gt "$resets_before" ] ||
     { echo "waking 2 days after the last reset didn't catch up" >&2; exit 1; }
 echo "woke 2 days after the last reset -> reset ran on startup"
+
+# Each demo round ends with an anomaly scan: the statistical and ML detectors
+# must raise alerts on the simulated traffic (Isolation Forest needs >= 8 IPs).
+anomaly_titles() {
+    curl -fsS -H "Authorization: Bearer $TOKEN" "$API/api/alerts?limit=500" |
+        python3 -c 'import json,sys
+t = [a["title"] for a in json.load(sys.stdin)]
+print(sum(x.startswith("Anomalous Request Rate") for x in t),
+      sum(x.startswith("ML Behavioral Outlier") for x in t))'
+}
+for _ in $(seq 1 60); do
+    [ "$(count_in_backend_logs 'demo: anomaly scan raised')" -gt "$scans_before" ] && break
+    sleep 1
+done
+read -r RATE ML < <(anomaly_titles)
+echo "demo anomaly alerts: rate_anomaly=$RATE ml_outlier=$ML"
+[ "$RATE" -ge 1 ] && [ "$ML" -ge 1 ] ||
+    { echo "the demo round raised no statistical/ML anomaly alerts" >&2; exit 1; }
 
 DEMO_TOKEN="$(curl -fsS -X POST "$API/api/auth/demo" |
     python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
