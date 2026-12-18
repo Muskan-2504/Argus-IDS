@@ -17,6 +17,7 @@ class EnrichmentRead(BaseModel):
     latitude: float | None = None
     longitude: float | None = None
     abuse_score: int | None = None
+    is_tor: bool | None = None  # None = unknown
 
 
 class AlertRead(BaseModel):

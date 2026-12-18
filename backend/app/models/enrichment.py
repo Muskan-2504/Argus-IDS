@@ -17,7 +17,8 @@ class IpEnrichment(Base):
     latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     abuse_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    is_tor: Mapped[bool] = mapped_column(Boolean, default=False)
+    # None = unknown (Tor list disabled or not loaded yet).
+    is_tor: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

@@ -50,6 +50,8 @@ services:
       AUTH_RATE_LIMIT_PER_IP: ${AUTH_RATE_LIMIT_PER_IP:-20/minute}
       LOGIN_RATE_LIMIT_PER_USER: ${LOGIN_RATE_LIMIT_PER_USER:-5/15 minutes}
       ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
+      TOR_EXIT_LIST: ${TOR_EXIT_LIST:-false}
+      ENRICHMENT_TTL_DAYS: ${ENRICHMENT_TTL_DAYS:-7}
       # Only needed if the dashboard is hosted on another origin (comma-separated).
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       # The API trusts X-Forwarded-For only from the Docker network, i.e. the

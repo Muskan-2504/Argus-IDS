@@ -225,8 +225,11 @@ resolved / false-positive* — via the triage endpoint.
 - **IP enrichment** — source IPs are geolocated and reputation-scored, cached
   in the `ip_enrichment` table. Every provider is **optional and graceful**:
   set `GEOIP_USE_IPAPI=true` (free, key-less) or point `GEOIP_DB_PATH` at a
-  MaxMind GeoLite2 file for geo, and `ABUSEIPDB_API_KEY` for reputation —
-  fields simply stay null when unconfigured.
+  MaxMind GeoLite2 file for geo, `ABUSEIPDB_API_KEY` for reputation, and
+  `TOR_EXIT_LIST=true` to flag Tor exit nodes from the Tor Project's bulk
+  exit list (fetched once a day and kept in memory) — fields simply stay null
+  when unconfigured. Cached rows are looked up again after
+  `ENRICHMENT_TTL_DAYS` (default 7); a failed refresh keeps the old values.
 - **Attack map (removed)** — a D3 world map of alert origins shipped in M4 and
   was removed in M6 in favor of the MITRE-coverage and tuning panels. Geo
   fields are still stored on each enrichment record.

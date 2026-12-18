@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     abuseipdb_api_key: str | None = None
     geoip_db_path: str | None = None  # path to a MaxMind GeoLite2-City .mmdb
     geoip_use_ipapi: bool = False  # opt-in free, key-less geo via ip-api.com
+    # Opt-in: mark Tor exit nodes from the Tor Project's bulk list (fetched daily).
+    tor_exit_list: bool = False
+    tor_exit_list_url: str = "https://check.torproject.org/torbulkexitlist"
+    tor_exit_list_refresh_hours: int = Field(default=24, ge=1)
+    # Cached enrichment older than this is looked up again.
+    enrichment_ttl_days: int = Field(default=7, ge=1)
 
     # Reverse proxies allowed to report the client IP (see app/core/client_ip.py
     # for the rules, identical to the nginx image's). Empty = trust nobody.

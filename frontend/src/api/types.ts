@@ -38,6 +38,7 @@ export interface Enrichment {
   latitude: number | null
   longitude: number | null
   abuse_score: number | null
+  is_tor: boolean | null // null = not checked (TOR_EXIT_LIST off)
 }
 
 export interface Alert {
