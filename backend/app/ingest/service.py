@@ -121,7 +121,8 @@ def analyze_lines(
     enrich_ips(db, {event.source_ip for event in events})
 
     # Run detection synchronously over the new batch.
-    alerts = run_detection(db, events) if events else []
+    extended: list[Alert] = []
+    alerts = run_detection(db, events, extended=extended) if events else []
 
     result = IngestResult(
         source_type=source_type or dominant_format(formats),
@@ -130,6 +131,7 @@ def analyze_lines(
         parsed=len(events),
         skipped=received - len(events),
         alerts=len(alerts),
+        extended=len(extended),
         formats=formats,
     )
     return result, alerts

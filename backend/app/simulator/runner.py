@@ -27,15 +27,32 @@ class Scenario:
 class ScenarioResult:
     name: str
     events: int
-    alerts: int
+    alerts: int  # new alerts raised
     expected_alerts: int
+    # Open alerts for the same rule + IP that this run moved forward instead
+    # of duplicating (e.g. a rerun hitting an IP whose alert is still open).
+    extended: int = 0
+
+    @property
+    def detected(self) -> int:
+        return self.alerts + self.extended
 
     @property
     def ok(self) -> bool:
-        """Attack scenarios must meet their expected count; benign must stay at 0."""
+        """Attack scenarios must be detected (a new alert or an extended open
+        one); benign traffic must touch no alert at all."""
         if self.expected_alerts == 0:
-            return self.alerts == 0
-        return self.alerts >= self.expected_alerts
+            return self.detected == 0
+        return self.detected >= self.expected_alerts
+
+    @property
+    def status(self) -> str:
+        if self.expected_alerts == 0:
+            return "ok" if self.ok else "FALSE POSITIVE"
+        if not self.ok:
+            return "MISSED"
+        # Detected, but only thanks to an existing open alert.
+        return "ok" if self.alerts >= self.expected_alerts else "extended"
 
 
 @dataclass
@@ -49,6 +66,10 @@ class SimulationResult:
     @property
     def total_alerts(self) -> int:
         return sum(s.alerts for s in self.scenarios)
+
+    @property
+    def total_extended(self) -> int:
+        return sum(s.extended for s in self.scenarios)
 
     @property
     def all_ok(self) -> bool:
@@ -100,7 +121,13 @@ def run_simulation(
             source_name=f"sim:{scenario.name}",
         )
         results.append(
-            ScenarioResult(scenario.name, outcome.parsed, outcome.alerts, scenario.expected_alerts)
+            ScenarioResult(
+                scenario.name,
+                outcome.parsed,
+                outcome.alerts,
+                scenario.expected_alerts,
+                extended=outcome.extended,
+            )
         )
         if replay and i < len(scenario_list) - 1:
             sleeper(max(0.0, 1.0 / speed))

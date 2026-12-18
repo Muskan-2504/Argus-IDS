@@ -119,11 +119,15 @@ def _cmd_simulate(args: argparse.Namespace) -> int:
         db.close()
 
     print("\nArgus attack simulation")
-    print(f"{'scenario':<14}{'events':>8}{'alerts':>8}   status")
+    print(f"{'scenario':<14}{'events':>8}{'alerts':>8}{'extended':>10}   status")
     for r in result.scenarios:
-        status = "ok" if r.ok else ("FALSE POSITIVE" if r.expected_alerts == 0 else "MISSED")
-        print(f"{r.name:<14}{r.events:>8}{r.alerts:>8}   {status}")
-    print(f"\ntotal: {result.total_events} events, {result.total_alerts} alerts raised")
+        print(f"{r.name:<14}{r.events:>8}{r.alerts:>8}{r.extended:>10}   {r.status}")
+    print(
+        f"\ntotal: {result.total_events} events, {result.total_alerts} alerts raised, "
+        f"{result.total_extended} open alerts extended"
+    )
+    if result.total_extended:
+        print("extended = detected, but an open alert for the same rule + IP absorbed it")
     return 0 if result.all_ok else 1
 
 

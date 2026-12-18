@@ -69,3 +69,70 @@ def test_demo_round_raises_anomaly_alerts(db_session: Session) -> None:
     )
     assert {"rate_anomaly", "ml_outlier"} <= keys  # 14 IPs: both detectors run
     assert {"brute_force_ssh", "sqli_probe"} <= keys
+
+
+# -- reruns against an alert that is still open ----------------------------------
+
+
+def _threshold_scenarios(base: datetime) -> list:
+    """The threshold-rule attacks, each from a fixed IP."""
+    from app.models.enums import SourceType
+    from app.simulator import scenarios as gen
+    from app.simulator.runner import Scenario
+
+    return [
+        Scenario(
+            "brute_force", SourceType.auth_log, gen.brute_force_lines("198.51.100.10", base), 1
+        ),
+        Scenario("port_scan", SourceType.suricata, gen.port_scan_lines("198.51.100.11", base), 1),
+        Scenario("http_dos", SourceType.nginx, gen.http_dos_lines("198.51.100.12", base), 1),
+    ]
+
+
+def test_rerun_with_same_ip_extends_the_open_alert_and_counts_as_detected(
+    db_session: Session,
+) -> None:
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from app.models.alert import Alert
+    from app.models.enums import AlertStatus
+
+    sync_rules(db_session)
+    first = run_simulation(db_session, _threshold_scenarios(BASE))
+    assert [(r.alerts, r.extended, r.status) for r in first.scenarios] == [(1, 0, "ok")] * 3
+    windows = {a.source_ip: a.window_end for a in db_session.scalars(select(Alert))}
+
+    # Same IPs, ten minutes later, and nobody resolved the alerts in between.
+    second = run_simulation(db_session, _threshold_scenarios(BASE + timedelta(minutes=10)))
+    assert [(r.alerts, r.extended, r.status) for r in second.scenarios] == [(0, 1, "extended")] * 3
+    assert second.all_ok  # detected, not MISSED
+    assert second.total_extended == 3
+
+    alerts = db_session.scalars(select(Alert)).all()
+    assert len(alerts) == 3  # no duplicates
+    for alert in alerts:
+        assert alert.status == AlertStatus.open
+        assert alert.window_end > windows[alert.source_ip]  # moved forward by the rerun
+
+
+def test_rerun_of_the_same_lines_is_not_reported_as_extended(db_session: Session) -> None:
+    sync_rules(db_session)
+    run_simulation(db_session, _threshold_scenarios(BASE))
+    # Identical timestamps: the open alerts already cover these events, so
+    # nothing moves forward and there is nothing to count.
+    again = run_simulation(db_session, _threshold_scenarios(BASE))
+    assert [(r.alerts, r.extended, r.status) for r in again.scenarios] == [(0, 0, "MISSED")] * 3
+
+
+def test_status_labels() -> None:
+    from app.simulator.runner import ScenarioResult
+
+    assert ScenarioResult("a", 5, 1, 1).status == "ok"
+    assert ScenarioResult("a", 5, 1, 1, extended=1).status == "ok"
+    assert ScenarioResult("a", 5, 0, 1, extended=1).status == "extended"
+    assert ScenarioResult("a", 5, 0, 1).status == "MISSED"
+    assert ScenarioResult("b", 5, 0, 0).status == "ok"
+    # Benign traffic extending an alert is still a false positive.
+    assert ScenarioResult("b", 5, 0, 0, extended=1).status == "FALSE POSITIVE"

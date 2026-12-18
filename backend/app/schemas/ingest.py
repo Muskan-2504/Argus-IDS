@@ -25,6 +25,9 @@ class IngestResult(BaseModel):
     parsed: int  # lines successfully turned into events
     skipped: int  # lines the parser did not recognize
     alerts: int = 0  # alerts raised by detection on this batch
+    # Open alerts this batch extended instead of raising a duplicate (the
+    # activity was detected; the analyst's existing alert now covers it).
+    extended: int = 0
     # Lines parsed per format. One entry for a single-format batch; several
     # when auto-detection routed a mixed batch line by line.
     formats: dict[SourceType, int] = Field(default_factory=dict)

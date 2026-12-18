@@ -131,7 +131,9 @@ def _last_window_end(
     )
 
 
-def _is_duplicate(db: Session, finding: Finding, rule_id: int | None) -> bool:
+def _is_duplicate(
+    db: Session, finding: Finding, rule_id: int | None, extended: dict[int, Alert]
+) -> bool:
     """Suppress alert storms.
 
     A match finding is unique per (rule, triggering event). A threshold finding
@@ -139,6 +141,8 @@ def _is_duplicate(db: Session, finding: Finding, rule_id: int | None) -> bool:
     source IP) — re-detection won't spam until an analyst resolves it. The
     open alert absorbs the activity: its ``window_end`` moves forward, so what
     happened while it was open can't fire a fresh alert once it's resolved.
+    An alert moved forward this way is recorded in ``extended``: the batch was
+    detected, just not as a new alert.
     """
     if finding.event_id is not None:
         existing = db.scalar(
@@ -162,11 +166,18 @@ def _is_duplicate(db: Session, finding: Finding, rule_id: int | None) -> bool:
         open_alert.window_end is None or finding.window_end > open_alert.window_end
     ):
         open_alert.window_end = finding.window_end
+        extended[open_alert.id] = open_alert
     return True
 
 
-def _persist_findings(db: Session, findings: list[Finding]) -> list[Alert]:
-    """Score, deduplicate, persist, and broadcast a batch of findings."""
+def _persist_findings(
+    db: Session, findings: list[Finding], extended: list[Alert] | None = None
+) -> list[Alert]:
+    """Score, deduplicate, persist, and broadcast a batch of findings.
+
+    Returns the new alerts. Open alerts whose window a finding extended
+    instead are appended to ``extended`` when the caller passes a list.
+    """
     if not findings:
         return []
 
@@ -178,9 +189,10 @@ def _persist_findings(db: Session, findings: list[Finding]) -> list[Alert]:
     suppressed = suppressed_pairs(db)
 
     alerts: list[Alert] = []
+    absorbed: dict[int, Alert] = {}
     for finding in findings:
         rule_id = rule_ids.get(finding.rule_key)
-        if _is_duplicate(db, finding, rule_id):
+        if _is_duplicate(db, finding, rule_id, absorbed):
             continue
         if rule_id is not None and finding.source_ip is not None:
             if (rule_id, finding.source_ip) in suppressed:
@@ -205,6 +217,8 @@ def _persist_findings(db: Session, findings: list[Finding]) -> list[Alert]:
     db.commit()
     for alert in alerts:
         db.refresh(alert)
+    if extended is not None:
+        extended.extend(absorbed.values())
 
     # Push new alerts to any connected dashboards (real-time feed).
     for alert in alerts:
@@ -214,9 +228,12 @@ def _persist_findings(db: Session, findings: list[Finding]) -> list[Alert]:
     return alerts
 
 
-def run_detection(db: Session, events: list[Event]) -> list[Alert]:
+def run_detection(
+    db: Session, events: list[Event], *, extended: list[Alert] | None = None
+) -> list[Alert]:
     """Evaluate all enabled rules against a freshly-ingested batch of events
-    and persist any new alerts they raise.
+    and persist any new alerts they raise. Pass ``extended`` to also collect
+    the open threshold alerts this batch extended instead of duplicating.
     """
     findings: list[Finding] = []
     for rule in load_enabled_rules():
@@ -225,7 +242,7 @@ def run_detection(db: Session, events: list[Event]) -> list[Alert]:
         else:
             group_values = {getattr(e, rule.group_by, None) for e in events}
             findings.extend(evaluate_threshold_rule(rule, db, group_values))
-    return _persist_findings(db, findings)
+    return _persist_findings(db, findings, extended)
 
 
 def run_anomaly_scan(db: Session, *, window_seconds: int = 300) -> list[Alert]:
