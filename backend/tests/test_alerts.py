@@ -121,3 +121,35 @@ def test_get_missing_alert_404(
 ) -> None:
     make_user("viewer_user", role=Role.viewer)
     assert client.get("/api/alerts/9999", headers=auth_headers("viewer_user")).status_code == 404
+
+
+def test_status_update_returns_enrichment(
+    client: TestClient,
+    db_session: Session,
+    make_user: Callable[..., User],
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    from app.models.enrichment import IpEnrichment
+
+    sync_rules(db_session)
+    make_user("analyst_user", role=Role.analyst)
+    headers = auth_headers("analyst_user")
+    client.post(
+        "/api/ingest",
+        headers=headers,
+        json={"source_type": "auth_log", "lines": _failed_ssh_lines("203.0.113.5", 6)},
+    )
+    db_session.merge(IpEnrichment(ip="203.0.113.5", country="Testland", abuse_score=90))
+    db_session.commit()
+    alert_id = client.get("/api/alerts", headers=headers).json()[0]["id"]
+
+    resp = client.patch(
+        f"/api/alerts/{alert_id}/status", headers=headers, json={"status": "acknowledged"}
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["status"] == "acknowledged"
+    # Same shape as GET: the triaged row keeps its geo/reputation in the UI.
+    assert body["enrichment"]["country"] == "Testland"
+    assert body["enrichment"]["abuse_score"] == 90
+    assert body == client.get(f"/api/alerts/{alert_id}", headers=headers).json()

@@ -54,4 +54,4 @@ def update_alert_status(
     if alert is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Alert not found.")
     updated = alert_crud.update_status(db, alert, payload.status)
-    return AlertRead.model_validate(updated)
+    return alert_crud.to_read(updated, alert_crud.enrichment_map(db, [updated.source_ip]))
