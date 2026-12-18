@@ -296,25 +296,32 @@ DEMO_MODE=true docker compose up --build
 argus-ids/
 ├── backend/            FastAPI app, detection engine, models, tests
 │   ├── app/
-│   │   ├── api/        routes (auth, users, ingest) + deps (auth/RBAC)
-│   │   ├── core/       config, security (JWT/Argon2)
+│   │   ├── api/        routes (auth, users, ingest, agent, sources, alerts, detection,
+│   │   │               maintenance, health, ws) + deps (auth/RBAC)
+│   │   ├── core/       config, security (JWT/Argon2), rate limits, client IP, log redaction
 │   │   ├── crud/       data-access layer (parameterized queries)
 │   │   ├── db/         SQLAlchemy engine, session, portable types
 │   │   ├── models/     database models
 │   │   ├── schemas/    Pydantic request/response models
-│   │   ├── detection/  rule engine (rules/*.yml) + MITRE; anomaly/ML at M5
-│   │   ├── ingest/     parsers (auth.log, nginx, suricata) + service
-│   │   ├── enrich/     GeoIP + threat-intel             (M4)
-│   │   └── cli.py      admin bootstrap (create-admin, create-ingest-key, …)
+│   │   ├── detection/  rule engine (rules/*.yml), anomaly detection (z-score + Isolation
+│   │   │               Forest), MITRE catalog, risk scoring, tuning
+│   │   ├── ingest/     parsers (auth.log, nginx/Apache, Suricata, generic) + per-line
+│   │   │               format detection + service
+│   │   ├── enrich/     GeoIP, AbuseIPDB reputation, Tor exit list (cached, TTL)
+│   │   ├── realtime/   WebSocket alert broadcaster
+│   │   ├── simulator/  attack-replay scenarios + runner
+│   │   ├── demo.py     DEMO_MODE scheduler (simulate + anomaly scan, nightly reset)
+│   │   └── cli.py      ensure-admin, sync-rules, simulate, create-ingest-key, …
 │   ├── alembic/        database migrations
 │   └── tests/          pytest suite (SQLite-backed)
 ├── agent/              stdlib-only ingest agent (tails files / stdin → /api/ingest/agent)
-├── frontend/           React + TS dashboard            (built at M3)
-├── simulator/          attack-replay harness           (built at M6)
+├── frontend/           React + TS dashboard (Vite build, served by nginx in Docker)
+├── simulator/          simulator docs (code lives in backend/app/simulator/)
+├── scripts/            compose-smoke.sh: end-to-end Docker smoke test (run in CI)
 ├── render.yaml         Render Blueprint (free-tier demo; see DEPLOY.md)
 ├── data/samples/       sample logs (auth / nginx / suricata)
-├── docs/legacy/        the original college project, preserved
-└── .github/workflows/  CI (lint, type-check, migrate + drift check, test, Docker smoke)
+├── docs/               demo walkthrough; legacy/ keeps the original college project
+└── .github/workflows/  CI (lint, type-check, migrate + drift check, test, agent, Docker smoke)
 ```
 
 ## Roadmap
