@@ -222,9 +222,15 @@ ROLE="$(curl -fsS -H "Authorization: Bearer $DEMO_TOKEN" "$API/api/auth/me" |
 [ "$ROLE" = viewer ] || { echo "demo login gave role $ROLE" >&2; exit 1; }
 echo "demo login -> viewer"
 
+# The demo visitor may scan samples on Analyze Logs, but not bulk-ingest.
 code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $DEMO_TOKEN" \
     -X POST "$API/api/ingest/analyze" -H 'Content-Type: application/json' \
     -d '{"text": "x"}')"
+[ "$code" = 200 ] || { echo "demo viewer could not scan a sample ($code)" >&2; exit 1; }
+echo "demo viewer can scan a sample (200)"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $DEMO_TOKEN" \
+    -X POST "$API/api/ingest" -H 'Content-Type: application/json' \
+    -d '{"lines": ["x"], "source_type": "auth_log"}')"
 [ "$code" = 403 ] || { echo "demo viewer could ingest ($code)" >&2; exit 1; }
 echo "demo viewer cannot ingest (403)"
 
