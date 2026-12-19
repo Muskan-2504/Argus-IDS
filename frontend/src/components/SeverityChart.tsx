@@ -6,18 +6,18 @@ import { SEVERITY_ORDER, type Alert, type Severity } from '../api/types'
 ChartJS.register(ArcElement, Tooltip, Legend)
 
 const COLORS: Record<Severity, string> = {
-  critical: '#ef4444',
-  high: '#f97316',
-  medium: '#eab308',
-  low: '#22c55e',
-  info: '#38bdf8',
+  critical: '#2b2bff',
+  high: '#8080ff',
+  medium: '#0a0a0a',
+  low: '#8a8a85',
+  info: '#d5d5cf',
 }
 
 const OPTIONS: ChartOptions<'doughnut'> = {
   maintainAspectRatio: false,
   cutout: '62%',
   plugins: {
-    legend: { position: 'bottom', labels: { color: '#94a3b8', boxWidth: 12 } },
+    legend: { position: 'bottom', labels: { color: '#6b6b66', boxWidth: 12 } },
   },
 }
 

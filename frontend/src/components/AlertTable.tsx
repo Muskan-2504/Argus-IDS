@@ -13,16 +13,16 @@ interface Props {
 export function AlertTable({ alerts, canTriage, onTriage }: Props) {
   if (alerts.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-10 text-center text-slate-500">
+      <div className="rounded-xl border border-line bg-white p-10 text-center text-muted">
         No alerts match the current filters.
       </div>
     )
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-800">
-      <table className="min-w-full divide-y divide-slate-800 text-sm">
-        <thead className="bg-slate-900/60 text-left text-xs uppercase tracking-wide text-slate-400">
+    <div className="overflow-x-auto rounded-xl border border-line">
+      <table className="min-w-full divide-y divide-line text-sm">
+        <thead className="bg-white text-left text-xs uppercase tracking-wide text-muted">
           <tr>
             <th className="px-4 py-3">Severity</th>
             <th className="px-4 py-3">Alert</th>
@@ -32,19 +32,19 @@ export function AlertTable({ alerts, canTriage, onTriage }: Props) {
             <th className="px-4 py-3">Status</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-800/70">
+        <tbody className="divide-y divide-line">
           {alerts.map((alert) => (
-            <tr key={alert.id} className="hover:bg-slate-900/40">
+            <tr key={alert.id} className="hover:bg-white">
               <td className="px-4 py-3">
                 <SeverityBadge severity={alert.severity} />
               </td>
               <td className="px-4 py-3">
-                <div className="font-medium text-slate-100">{alert.title}</div>
+                <div className="font-medium text-ink">{alert.title}</div>
                 {alert.description && (
-                  <div className="text-xs text-slate-500">{alert.description}</div>
+                  <div className="text-xs text-muted">{alert.description}</div>
                 )}
               </td>
-              <td className="px-4 py-3 font-mono text-slate-300">{alert.source_ip ?? '—'}</td>
+              <td className="px-4 py-3 font-mono text-ink">{alert.source_ip ?? '—'}</td>
               <td className="px-4 py-3">
                 {alert.mitre_technique ? (
                   <div className="leading-tight">
@@ -52,20 +52,20 @@ export function AlertTable({ alerts, canTriage, onTriage }: Props) {
                       href={mitreUrl(alert.mitre_technique)}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-sky-400 hover:underline"
+                      className="text-signal hover:underline"
                     >
                       {alert.mitre_technique}
                     </a>
                     {alert.technique_name && (
-                      <div className="text-xs text-slate-300">{alert.technique_name}</div>
+                      <div className="text-xs text-ink">{alert.technique_name}</div>
                     )}
-                    {alert.tactic && <div className="text-[11px] text-slate-500">{alert.tactic}</div>}
+                    {alert.tactic && <div className="text-[11px] text-muted">{alert.tactic}</div>}
                   </div>
                 ) : (
                   '—'
                 )}
               </td>
-              <td className="whitespace-nowrap px-4 py-3 text-slate-400">
+              <td className="whitespace-nowrap px-4 py-3 text-muted">
                 {formatTimestamp(alert.created_at)}
               </td>
               <td className="px-4 py-3">
@@ -73,7 +73,7 @@ export function AlertTable({ alerts, canTriage, onTriage }: Props) {
                   <select
                     value={alert.status}
                     onChange={(e) => onTriage(alert.id, e.target.value as AlertStatus)}
-                    className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs outline-none focus:border-sky-500"
+                    className="rounded-md border border-ink bg-white px-2 py-1 text-xs outline-none focus:border-signal"
                   >
                     {ALERT_STATUSES.map((status) => (
                       <option key={status} value={status}>

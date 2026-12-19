@@ -14,11 +14,11 @@ interface Props {
   onChange: (filters: Filters) => void
 }
 
-const SELECT = 'rounded-md border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm outline-none focus:border-sky-500'
+const SELECT = 'rounded-md border border-ink bg-white px-2 py-1.5 text-sm outline-none focus:border-signal'
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="flex flex-col gap-1 text-xs text-slate-400">
+    <label className="flex flex-col gap-1 text-xs text-muted">
       {label}
       {children}
     </label>

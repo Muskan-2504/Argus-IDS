@@ -2,10 +2,10 @@ import type { AlertStatus } from '../api/types'
 import { STATUS_LABELS } from '../lib/labels'
 
 const STYLES: Record<AlertStatus, string> = {
-  open: 'bg-red-500/15 text-red-400',
-  acknowledged: 'bg-yellow-500/15 text-yellow-400',
-  resolved: 'bg-green-500/15 text-green-400',
-  false_positive: 'bg-slate-500/20 text-slate-400',
+  open: 'bg-signal/10 text-signal',
+  acknowledged: 'bg-ink/10 text-ink',
+  resolved: 'bg-line/60 text-muted',
+  false_positive: 'bg-line/60 text-muted',
 }
 
 export function StatusBadge({ status }: { status: AlertStatus }) {

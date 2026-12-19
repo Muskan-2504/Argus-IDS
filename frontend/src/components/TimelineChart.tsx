@@ -12,8 +12,8 @@ import type { Alert } from '../api/types'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip)
 
-const TICKS = { color: '#94a3b8' }
-const GRID = { color: 'rgba(148,163,184,0.1)' }
+const TICKS = { color: '#6b6b66' }
+const GRID = { color: 'rgba(10,10,10,0.08)' }
 
 const OPTIONS: ChartOptions<'bar'> = {
   maintainAspectRatio: false,
@@ -42,7 +42,7 @@ export function TimelineChart({ alerts }: { alerts: Alert[] }) {
   const labels = [...buckets.keys()]
   const data = {
     labels,
-    datasets: [{ label: 'Alerts', data: labels.map((l) => buckets.get(l) ?? 0), backgroundColor: '#38bdf8' }],
+    datasets: [{ label: 'Alerts', data: labels.map((l) => buckets.get(l) ?? 0), backgroundColor: '#2b2bff' }],
   }
   return (
     <div className="h-64">

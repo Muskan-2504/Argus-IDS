@@ -4,6 +4,12 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Swiss signal palette: off-white paper, black ink, one electric blue.
+        paper: '#f4f4f1',
+        ink: '#0a0a0a',
+        muted: '#6b6b66',
+        line: '#d5d5cf',
+        signal: '#2b2bff',
         severity: {
           info: '#38bdf8',
           low: '#22c55e',

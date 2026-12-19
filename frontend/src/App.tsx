@@ -14,7 +14,7 @@ function AppShell() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-slate-400">Loading…</div>
+      <div className="flex min-h-screen items-center justify-center text-muted">Loading…</div>
     )
   }
 
