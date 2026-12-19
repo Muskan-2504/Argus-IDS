@@ -93,7 +93,7 @@ export function Dashboard() {
     setError(null)
     try {
       for (const sample of SAMPLE_LOGS) {
-        await api.analyzeLogs({ text: sample.text, source_type: null })
+        await api.analyzeLogs({ text: sample.generate(), source_type: null })
       }
       await load()
     } catch (err) {

@@ -76,7 +76,7 @@ export function AnalyzePage() {
                   <button
                     key={s.id}
                     title={s.blurb}
-                    onClick={() => loadSample(s.text)}
+                    onClick={() => loadSample(s.generate())}
                     className="rounded-md border border-ink px-2.5 py-1.5 text-ink transition hover:bg-white"
                   >
                     {s.label}

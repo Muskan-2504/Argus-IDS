@@ -12,8 +12,8 @@ const NAV: NavItem[] = [
 
 const linkClass = (isActive: boolean): string =>
   isActive
-    ? 'rounded-md bg-line px-3 py-1 font-medium text-ink'
-    : 'rounded-md px-3 py-1 text-muted transition hover:bg-white hover:text-ink'
+    ? 'rounded-md bg-line px-3 py-1 font-bold text-ink'
+    : 'rounded-md px-3 py-1 font-semibold text-muted transition hover:bg-white hover:text-ink'
 
 export function Header() {
   const { user, logout, demoMode } = useAuth()
@@ -23,7 +23,7 @@ export function Header() {
   return (
     <header className="border-b border-line bg-white">
       {demoMode && (
-        <div className="bg-signal px-4 py-1.5 text-center text-xs text-signal">
+        <div className="bg-signal px-4 py-1.5 text-center text-xs text-white">
           Public demo · read-only · simulated attacks arrive every few minutes and the data
           resets nightly
         </div>
