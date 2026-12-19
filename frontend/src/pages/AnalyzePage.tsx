@@ -4,14 +4,29 @@ import type { AnalyzeResult, SourceType } from '../api/types'
 import { SeverityBadge } from '../components/SeverityBadge'
 import { ANALYZABLE_FORMATS, SOURCE_TYPE_LABELS } from '../lib/labels'
 import { SAMPLE_LOGS } from '../lib/sampleLogs'
+import { isDemoVisitor } from '../auth/access'
+import { useAuth } from '../auth/useAuth'
 
 const PANEL = 'rounded-xl border border-line bg-white p-4'
 
 export function AnalyzePage() {
   // State lives in the AnalyzeProvider so it survives navigating to the
   // dashboard and back; it only resets on a full page refresh.
-  const { text, setText, format, setFormat, result, setResult, error, setError, loading, setLoading, clear } =
-    useAnalyze()
+  const {
+    text,
+    setText,
+    format,
+    setFormat,
+    result,
+    setResult,
+    error,
+    setError,
+    loading,
+    setLoading,
+    clear,
+  } = useAnalyze()
+  // Demo visitors scan generated samples only; they can't paste their own logs.
+  const demo = isDemoVisitor(useAuth())
 
   const scan = async () => {
     setLoading(true)
@@ -45,9 +60,9 @@ export function AnalyzePage() {
         <p className="mt-1 max-w-3xl text-sm text-muted">
           Paste log lines from your server and Argus scans them for intrusion attempts — SSH
           brute-force, SQL injection, port scans, and more. Works with any format: leave it on
-          auto-detect and Argus reads each line in its own format, so one paste can mix SSH, web
-          and Suricata logs (blank lines between them are fine). It extracts the key fields (IPs,
-          ports, paths, outcomes) even from logs it has never seen.
+          auto-detect and Argus reads each line in its own format, so one paste can mix SSH, web and
+          Suricata logs (blank lines between them are fine). It extracts the key fields (IPs, ports,
+          paths, outcomes) even from logs it has never seen.
         </p>
       </div>
 
@@ -89,11 +104,14 @@ export function AnalyzePage() {
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
+            readOnly={demo}
             spellCheck={false}
             rows={16}
             placeholder={
-              'Paste raw log lines here, one per line — e.g.\n' +
-              'Jun 10 06:11:01 web-01 sshd[20144]: Failed password for root from 203.0.113.5 port 54001 ssh2'
+              demo
+                ? 'Load a sample above, then scan it. Each one is a fresh attack.'
+                : 'Paste raw log lines here, one per line — e.g.\n' +
+                  'Jun 10 06:11:01 web-01 sshd[20144]: Failed password for root from 203.0.113.5 port 54001 ssh2'
             }
             className="w-full resize-y rounded-md border border-ink bg-white p-3 font-mono text-xs text-ink placeholder:text-muted focus:border-signal focus:outline-none"
           />
@@ -107,18 +125,16 @@ export function AnalyzePage() {
               {loading ? 'Scanning…' : 'Scan for threats'}
             </button>
             {text !== '' && (
-              <button
-                onClick={clear}
-                className="text-sm text-muted transition hover:text-ink"
-              >
+              <button onClick={clear} className="text-sm text-muted transition hover:text-ink">
                 Clear
               </button>
             )}
           </div>
 
           <p className="border-t border-line pt-3 text-xs text-muted">
-            🔒 Runs locally. Logs you paste are analyzed on your own machine and stored in your own
-            database — nothing is sent to a third party.
+            {demo
+              ? 'Demo: load a sample and scan it. Results go to the shared demo dashboard, which resets nightly. Scans are rate-limited.'
+              : '🔒 Runs locally. Logs you paste are analyzed on your own machine and stored in your own database — nothing is sent to a third party.'}
           </p>
         </section>
 
@@ -149,8 +165,8 @@ function Results({
   if (!result) {
     return (
       <p className="text-sm text-muted">
-        Paste logs (or load a sample) and hit{' '}
-        <span className="text-ink">Scan for threats</span> to see what Argus finds.
+        Paste logs (or load a sample) and hit <span className="text-ink">Scan for threats</span> to
+        see what Argus finds.
       </p>
     )
   }
@@ -183,8 +199,8 @@ function Results({
       {result.parsed === 0 ? (
         <p className="rounded-lg bg-white px-3 py-2 text-sm text-ink">
           Nothing parsed. These lines don&apos;t match the{' '}
-          {SOURCE_TYPE_LABELS[result.detected_source_type]} format — try a different format above, or
-          check that you pasted complete log lines.
+          {SOURCE_TYPE_LABELS[result.detected_source_type]} format — try a different format above,
+          or check that you pasted complete log lines.
         </p>
       ) : result.alerts.length === 0 ? (
         <p className="rounded-lg bg-white px-3 py-2 text-sm text-ink">

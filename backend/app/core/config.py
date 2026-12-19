@@ -66,6 +66,11 @@ class Settings(BaseSettings):
     demo_username: str = "demo"
     demo_simulate_interval_minutes: int = Field(default=15, ge=1, le=1440)
     demo_reset_hour_utc: int = Field(default=3, ge=0, le=23)
+    # Demo visitors may scan log samples on the Analyze page. Each scan writes
+    # alerts, so it is capped per client IP, across the whole site, and by size.
+    demo_analyze_rate_limit_per_ip: str = "10/10 minutes"
+    demo_analyze_rate_limit_global: str = "300/hour"
+    demo_analyze_max_lines: int = Field(default=200, ge=1)
 
     # Bootstrap admin, created on container boot by `app.cli ensure-admin` if
     # all three are set and the username doesn't exist yet. Never overwritten.

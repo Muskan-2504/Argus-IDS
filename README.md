@@ -176,7 +176,7 @@ JWT bearer token; access is gated by the role hierarchy **viewer < analyst < adm
 | `GET`  | `/api/alerts/{id}` | any | Inspect a single alert |
 | `PATCH`| `/api/alerts/{id}/status` | analyst | Triage: acknowledge / resolve / false-positive |
 | `WS`   | `/api/ws/alerts?token=…` | any | Live alert stream (WebSocket) |
-| `POST` | `/api/ingest/analyze` | analyst | Analyze pasted logs (auto-detect format) → threats found |
+| `POST` | `/api/ingest/analyze` | analyst (or the demo account, rate-limited) | Analyze pasted logs (auto-detect format) → threats found |
 | `POST` | `/api/detection/anomaly-scan` | analyst | Run statistical + ML anomaly detectors over the recent window |
 | `GET`  | `/api/detection/mitre-coverage` | any | ATT&CK techniques the rules cover, with alert counts |
 | `GET`  | `/api/detection/tuning` | any | Per-rule false-positive rate + suppressed IPs |
@@ -274,6 +274,12 @@ Set `DEMO_MODE=true` to host Argus as a public showcase:
   chart and report but can't ingest, triage or administer anything. The
   endpoint refuses to issue tokens if the demo username belongs to an analyst
   or admin.
+- The demo account can also use **Analyze Logs** to load a freshly generated
+  attack sample and scan it, so visitors see their own alert land on the
+  dashboard. It can't paste its own logs in the UI, and the server caps it at
+  `DEMO_ANALYZE_RATE_LIMIT_PER_IP` (default `10/10 minutes`),
+  `DEMO_ANALYZE_RATE_LIMIT_GLOBAL` (default `300/hour`) and
+  `DEMO_ANALYZE_MAX_LINES` (default 200) lines per scan.
 - The attack simulator runs inside the API on boot and every
   `DEMO_SIMULATE_INTERVAL_MINUTES` (default 15), so alerts keep streaming into
   open dashboards over the WebSocket.

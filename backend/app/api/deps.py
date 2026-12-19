@@ -70,11 +70,16 @@ def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+def has_min_role(user: User, min_role: Role) -> bool:
+    """Whether ``user`` is at or above ``min_role``."""
+    return _ROLE_RANK[user.role] >= _ROLE_RANK[min_role]
+
+
 def require_min_role(min_role: Role) -> Callable[[User], User]:
     """Build a dependency that allows only users at or above ``min_role``."""
 
     def checker(user: CurrentUser) -> User:
-        if _ROLE_RANK[user.role] < _ROLE_RANK[min_role]:
+        if not has_min_role(user, min_role):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"This action requires the '{min_role}' role or higher.",

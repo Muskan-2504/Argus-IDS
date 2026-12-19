@@ -93,7 +93,8 @@ export function LoginForm() {
               Explore the live demo
             </button>
             <p className="text-xs text-muted">
-              Read-only. Simulated attacks run every few minutes; data resets nightly.
+              Simulated attacks run every few minutes, and you can scan your own samples. Data
+              resets nightly.
             </p>
           </div>
         )}

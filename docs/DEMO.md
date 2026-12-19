@@ -107,6 +107,6 @@ extractor pulls the IP + "failure" out anyway — Results shows *Generic
 - **RBAC:** register a viewer account — no Analyze tab, no triage, 403 on admin actions.
 - **Public demo mode:** `DEMO_MODE=true docker compose up --build`, then open
   http://localhost:8080 and click **Explore the live demo**. You're signed in
-  read-only; simulated attacks land every 15 minutes and the data resets
-  nightly. See the README's *Public demo mode* section for the settings.
+  as a viewer that can also scan samples on **Analyze Logs** (rate-limited);
+  simulated attacks land every 15 minutes and the data resets nightly. See the README's *Public demo mode* section for the settings.
 - **API docs:** interactive Swagger UI at **http://localhost:8000/docs**.

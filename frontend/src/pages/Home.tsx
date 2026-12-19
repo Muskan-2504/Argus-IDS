@@ -1,12 +1,14 @@
 import { Link } from 'react-router-dom'
 
+import { canAnalyze as canAnalyzeLogs } from '../auth/access'
 import { useAuth } from '../auth/useAuth'
 
 const PANEL = 'rounded-xl border border-line bg-white p-5'
 
 export function Home() {
-  const { user } = useAuth()
-  const canAnalyze = user?.role === 'admin' || user?.role === 'analyst'
+  const auth = useAuth()
+  const { user } = auth
+  const canAnalyze = canAnalyzeLogs(auth)
 
   return (
     <main className="mx-auto max-w-7xl space-y-12 px-4 py-10">

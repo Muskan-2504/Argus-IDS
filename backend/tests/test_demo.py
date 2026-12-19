@@ -80,7 +80,7 @@ def test_demo_viewer_can_read_but_not_write(client: TestClient, db_session: Sess
             f"/api/alerts/{alert.id}/status", json={"status": "resolved"}, headers=headers
         ),
         client.post(
-            "/api/ingest/analyze", json={"text": "x", "source_type": "auth_log"}, headers=headers
+            "/api/ingest", json={"lines": ["x"], "source_type": "auth_log"}, headers=headers
         ),
         client.post("/api/detection/anomaly-scan", headers=headers),
         client.post("/api/maintenance/clear", headers=headers),
@@ -319,3 +319,64 @@ def test_lifespan_starts_scheduler_only_in_demo_mode(monkeypatch: pytest.MonkeyP
     with TestClient(app) as c:
         c.get("/api/health")  # let the loop run the task
     assert started.is_set()
+
+
+# --- demo visitors scanning samples --------------------------------------------
+
+_BRUTE_FORCE = "\n".join(
+    f"Jun 10 06:11:0{i} web-01 sshd[{2000 + i}]: Failed password for root "
+    f"from 198.51.100.77 port {5000 + i} ssh2"
+    for i in range(6)
+)
+
+
+@pytest.mark.usefixtures("demo_on")
+def test_demo_visitor_can_scan_logs(client: TestClient) -> None:
+    resp = client.post(
+        "/api/ingest/analyze", json={"text": _BRUTE_FORCE}, headers=_demo_headers(client)
+    )
+    assert resp.status_code == 200, resp.text
+    assert [a["source_ip"] for a in resp.json()["alerts"]] == ["198.51.100.77"]
+
+
+@pytest.mark.usefixtures("demo_on")
+def test_demo_scans_are_rate_limited(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "demo_analyze_rate_limit_per_ip", "2/minute")
+    headers = _demo_headers(client)
+    codes = [
+        client.post("/api/ingest/analyze", json={"text": "hello"}, headers=headers).status_code
+        for _ in range(3)
+    ]
+    assert codes == [200, 200, 429]
+
+
+@pytest.mark.usefixtures("demo_on")
+def test_demo_scans_are_size_capped(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "demo_analyze_max_lines", 3)
+    resp = client.post(
+        "/api/ingest/analyze", json={"text": "a\nb\nc\nd"}, headers=_demo_headers(client)
+    )
+    assert resp.status_code == 413
+
+
+@pytest.mark.usefixtures("demo_on")
+def test_other_viewers_still_cannot_scan_in_demo_mode(
+    client: TestClient,
+    make_user: Callable[..., User],
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    make_user("someone", role=Role.viewer)
+    resp = client.post(
+        "/api/ingest/analyze", json={"text": _BRUTE_FORCE}, headers=auth_headers("someone")
+    )
+    assert resp.status_code == 403
+
+
+def test_demo_account_cannot_scan_outside_demo_mode(
+    client: TestClient, make_user: Callable[..., User], auth_headers: Callable[..., dict[str, str]]
+) -> None:
+    make_user("demo", role=Role.viewer)
+    resp = client.post(
+        "/api/ingest/analyze", json={"text": _BRUTE_FORCE}, headers=auth_headers("demo")
+    )
+    assert resp.status_code == 403
